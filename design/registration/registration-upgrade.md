@@ -27,6 +27,26 @@ The MOSIP Registration Client is currently running on Java Runtime Environment (
 **The Constraint — Why Normal Update Cannot Do This Migration**
 Switching from JRE 11 to JRE 21 requires changing run.bat to point to a new JRE folder. But the update mechanism can only write files to lib/ and.TEMP/ — it cannot touch run.bat, run.exe, or anything in the app root directly. The migration requires a different approach.
 
+### Known issue: first upgrade attempt from 1.2.0.x fails (operator action required)
+
+`reg-client.zip` for 1.2.0.x ships only `jre/`, `lib/`, `MANIFEST.MF` and `run.bat` — there is no `bin/` folder, even
+though the installed 1.2.0.2 `SoftwareUpdateHandler` still unconditionally backs up and restores `bin/`. On a fresh
+1.2.0.2 install this makes the **first** "Update now" to 1.3.0 fail silently:
+
+1. Backup fails because `reg/bin` does not exist (`KER-UTL-004 Interrupted IO Operation`).
+2. Rollback also fails (no `MANIFEST.MF` in the backup), but leaves behind an empty `reg/bin`.
+3. The UI still reports "Updates completed, restart" even though nothing was updated.
+4. The **second** "Update now" succeeds, because the empty `reg/bin` created by the failed rollback now exists.
+
+**Operator workaround for 1.2.0.x → 1.3.0 upgrades:** before clicking "Update now", create an empty `bin` folder
+inside the `reg-client` installation folder (e.g. `reg\bin`). This avoids the failed first attempt entirely.
+
+This only affects the one-time hop away from 1.2.0.x: that backup/rollback code runs from the already-installed
+1.2.0.2 jars and cannot be patched retroactively on existing machines. From 1.3.0 onwards `SoftwareUpdateHandler` no
+longer has any `bin/` backup or rollback code at all (it was removed as dead weight — nothing in the app, launcher,
+`run.bat`, `migration.exe`, `rollback.exe` or `configure.sh` ever reads or writes `bin/`; only `jre/bin`, a different
+folder, is used), so upgrades from 1.3.0 onward are not affected.
+
 ---
 
 ## Proposed Solution
