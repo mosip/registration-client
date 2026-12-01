@@ -59,7 +59,9 @@ Idempotent, safe to re-run. Against the app root:
    through *Update now / Update later*. Without this, the launcher would re-run the migration on every start.
 5. empty `.TEMP/`, remove `.TEMP.restore/` and `.artifacts/` (re-downloaded on retry — design P8 / N12 / Scenario 5)
 6. completion dialog (a different message when no backup was found)
-7. `./MANIFEST.MF` must be either untouched, or identical to the backup copy restored in step 4; this is checked after the run
+7. when the previous application was restored: after the dialog is closed, a hidden `cmd.exe` deletes `migration.exe` and `rollback.exe`
+   (Windows cannot delete a running `.exe`), so the app root matches the previous version; logs and `BackUp/` are kept
+8. `./MANIFEST.MF` must be either untouched, or identical to the backup copy restored in step 4; this is checked after the run
 
 ## Build + test (one step)
 ```powershell

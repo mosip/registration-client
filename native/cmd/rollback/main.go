@@ -2,6 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+//go:build windows
+
 // Command rollback is the native executable: rollback.exe.
 //
 // Thin entrypoint over the shared upgrade logic. It restores the Registration
@@ -19,7 +21,9 @@ package main
 import (
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"syscall"
 
 	"github.com/mosip/registration-client/native/internal/appenv"
 	"github.com/mosip/registration-client/native/internal/ui"
@@ -70,11 +74,30 @@ func run() int {
 		ui.ShowInfo(dialogTitle, backupMissingMessage)
 		return 0
 	}
-	if result.PreviousVersion != "" {
-		log.Printf("rollback completed successfully - version %s restored", result.PreviousVersion)
-	} else {
+	if result.PreviousVersion == "" {
 		log.Printf("rollback completed successfully")
+	} else {
+		log.Printf("rollback completed successfully - version %s restored", result.PreviousVersion)
 	}
 	ui.ShowInfo(dialogTitle, successMessage)
+	if result.PreviousVersion != "" {
+		// The previous version is back and never had migration.exe or
+		// rollback.exe; remove them now the operator has closed the dialog.
+		// Best-effort: "Update now" copies fresh ones in again.
+		if err := removeMigrationTools(base); err != nil {
+			log.Printf("could not remove migration.exe/rollback.exe: %v", err)
+		}
+	}
 	return 0
+}
+
+// removeMigrationTools deletes migration.exe and rollback.exe once this process
+// has exited. Windows cannot delete a running executable, so a hidden cmd.exe,
+// started in base (no path to quote), waits a few seconds and then deletes them.
+func removeMigrationTools(base string) error {
+	cmd := exec.Command("cmd.exe", "/D", "/C",
+		"ping -n 4 127.0.0.1 >NUL & del /F /Q migration.exe rollback.exe")
+	cmd.Dir = base
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	return cmd.Start()
 }
