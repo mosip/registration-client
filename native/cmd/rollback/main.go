@@ -7,9 +7,11 @@
 // Thin entrypoint over the shared upgrade logic. It restores the Registration
 // Client to its pre-migration state after a failed or aborted Java 11 -> 21
 // migration. It is invoked by migration.exe on failure, by _launcher.jar on an
-// inconsistent-JRE startup, or manually by an operator. It is fully idempotent
-// and never touches ./MANIFEST.MF, so the version mismatch is preserved and the
-// upgrade can be retried later.
+// inconsistent-JRE startup, or manually by an operator. It is fully idempotent.
+// Back on the Java 11 JRE it also restores the previous application (lib/ and
+// ./MANIFEST.MF) from the old updater's backup, so run.bat starts the previous
+// version and the upgrade is retried only when the operator chooses
+// "Update now".
 //
 // The migration + rollback logic both live in ../../internal/upgrade.
 package main
@@ -27,6 +29,10 @@ import (
 const (
 	dialogTitle    = "Registration Client - Rollback"
 	successMessage = "Rollback complete. Application restored to previous state. Please start using run.bat."
+
+	backupMissingMessage = "Rollback complete: the previous Java runtime has been restored, but the backup " +
+		"of the previous application version was not found, so it could not be restored.\n\n" +
+		"Starting run.bat will retry the upgrade."
 )
 
 func main() { os.Exit(run()) }
@@ -48,15 +54,27 @@ func run() int {
 	}
 	log.Printf("rollback started, base=%s", base)
 
-	if err := upgrade.Rollback(base); err != nil {
+	result, err := upgrade.Rollback(base)
+	if err != nil {
 		log.Printf("rollback FAILED: %v", err)
 		ui.ShowError(dialogTitle,
 			"Rollback failed: "+err.Error()+"\n\nYou can retry by running rollback.exe again.")
 		return 1
 	}
 
-	log.Printf("rollback completed successfully")
+	if result.BackupMissing {
+		// The JRE is back on Java 11, but the previous application's jars could
+		// not be found, so the next start re-runs the upgrade. Say so instead of
+		// claiming the previous state is back.
+		log.Printf("rollback completed, but the previous version could not be restored (backup missing)")
+		ui.ShowInfo(dialogTitle, backupMissingMessage)
+		return 0
+	}
+	if result.PreviousVersion != "" {
+		log.Printf("rollback completed successfully - version %s restored", result.PreviousVersion)
+	} else {
+		log.Printf("rollback completed successfully")
+	}
 	ui.ShowInfo(dialogTitle, successMessage)
 	return 0
 }
-

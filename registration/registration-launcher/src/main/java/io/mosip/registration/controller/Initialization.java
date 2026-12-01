@@ -36,7 +36,7 @@ import java.util.jar.Manifest;
  * <p>
  * Kept under the {@code io.mosip.registration.controller} package with the same FQN as the legacy
  * client entry point so the existing {@code run.bat} resolves it from {@code _launcher.jar} during
- * the {@code <1.3.0 -> 1.3.0} transition (classpath order: {@code _launcher.jar} sorts first).
+ * the {@code 1.2.0.2 -> 1.3.0} transition (classpath order: {@code _launcher.jar} sorts first).
  * <p>
  * <b>Constraint:</b> the migration code paths run under the Java 11 JRE and MUST NOT load any class
  * from {@code registration-client.jar} or other Java 21 jars. Normal startup (the Java 21 path) must

@@ -47,6 +47,37 @@ longer has any `bin/` backup or rollback code at all (it was removed as dead wei
 `run.bat`, `migration.exe`, `rollback.exe` or `configure.sh` ever reads or writes `bin/`; only `jre/bin`, a different
 folder, is used), so upgrades from 1.3.0 onward are not affected.
 
+### Rolling back the 1.2.0.x → 1.3.0 (Java 21) upgrade
+
+`rollback.exe` is in the installation folder from the moment the launcher prepares the migration until the
+first successful start of 1.3.0, when step 6 removes it. It is run automatically when `migration.exe` fails.
+An operator can also run it by hand, for example after *"JRE migration complete"* and before starting
+the application.
+
+What rollback restores:
+
+| Item | Restored from |
+|------|---------------|
+| `jre/` (Java 11) | `jre11/` |
+| `run.bat` | `run.bat_jre11`, or the standard pre-1.3.0 `run.bat` if that backup is missing |
+| `lib/` (the 1.2.0.x jars) | `BackUp/<version>_<date>/lib`, the backup taken by "Update now" |
+| `./MANIFEST.MF` | `BackUp/<version>_<date>/MANIFEST.MF` |
+
+It also removes `.artifacts/`, the contents of `.TEMP/`, `jre21_temp/`, `.UNKNOWN_JARS` and the 1.3.0
+`MANIFEST.MF.sig`. The database is not changed.
+
+After the dialog *"Rollback complete. Application restored to previous state. Please start using run.bat."*:
+
+1. Start the client with `run.bat`. The 1.2.0.x application opens on Java 11. Nothing is downloaded and no
+   migration runs.
+2. The usual *"Update now / Update later"* prompt is shown. *Update later* continues with 1.2.0.x as normal.
+   *Update now* repeats the upgrade from the beginning.
+
+**Do not delete the `BackUp/` folder** (or the folder set in `mosip.reg.rollback.path`) while an upgrade is in
+progress. Rollback needs it to bring back the 1.2.0.x jars. If it is missing, rollback still restores Java 11
+and `run.bat`, but the dialog says the previous version could not be restored, and the next `run.bat` start
+retries the upgrade. The progress of every run is written to `rollback.log` in the installation folder.
+
 ---
 
 ## Proposed Solution
@@ -131,13 +162,25 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
 
    **What it does:**
    - If `jre11/` exists → delete `jre/` (if present), rename `jre11/` → `jre/`.
-   - If `jre21_temp/` exists → delete it.
+   - If `jre21_temp/` (or a leftover `jre21_temp.partial/`) exists → delete it.
    - If `run.bat_jre11` exists → delete current `run.bat`, rename `run.bat_jre11` → `run.bat`.
-   - Delete `.TEMP/` contents.
+     If `run.bat_jre11` is missing, `jre/` is not Java 21 and the current `run.bat` is the Java 21 one (or absent) → write the pre-1.3.0 (Java 11) `run.bat`.
+   - **If `jre/` is not Java 21 → restore the previous application from the backup the old (<1.3.0) `softwareUpdateHandler` took before downloading** (`<mosip.reg.rollback.path>/<previous version>_<date>/`, default `BackUp/`):
+     - Replace `lib/` with the backup's `lib/`. This removes `_launcher.jar` and every 1.3.0 file. The copy is staged in `lib.rollback/` and swapped in only once complete.
+     - Restore `./MANIFEST.MF` from the backup, and delete the 1.3.0 `./MANIFEST.MF.sig`.
+     - Delete `.UNKNOWN_JARS`. It lists the previous version's jars, and the pre-1.3.0 `run.bat` applies it on every start without deleting it.
+     - The backup used is the newest one with a readable `MANIFEST.MF` version and a `lib/` that has jars and no `_launcher.jar`.
+   - Delete `.TEMP/` contents; remove `.TEMP.restore/` and `.artifacts/`.
    - Show dialog: *"Rollback complete. Application restored to previous state. Please start using run.bat."* Exit on OK.
+     If no usable backup is found, the JRE and `run.bat` are still restored, but the dialog says the previous version could not be restored and that starting `run.bat` will retry the upgrade.
+
+   **Why `lib/` has to be restored:** by the time rollback can run, the previous version's jars are gone from `lib/`. The old updater lists them in `.UNKNOWN_JARS` and the old `run.bat` deletes them on the restart that hands over to `_launcher.jar`; then `migration.exe` empties `lib/` again. If only `jre/` and `run.bat` were restored, `run.bat` would start `_launcher.jar` (the only jar left). The launcher would see the 1.3.0 `./MANIFEST.MF` with no `lib/MANIFEST.MF` on Java 11 and run the whole migration again, and the operator would never get back to the previous version.
+
+   **No automatic retry after rollback:** with the previous `lib/` and `./MANIFEST.MF` back, `run.bat` starts the previous application, not the launcher. Its `softwareUpdateHandler` compares the restored `./MANIFEST.MF` with `maven-metadata.xml` and shows the normal *"Update now / Update later"* prompt. The migration is retried only when the operator chooses *Update now*, which re-downloads the artifacts and takes a fresh backup.
 
    **What it does NOT do:**
-   - Does not touch `./MANIFEST.MF` — the version mismatch will remain, so `softwareUpdateHandler` will re-download artifacts on the next version check and the operator can retry migration later.
+   - Does not restore `db/`. The 1.3.0 application has not run yet (rollback is only available until the step 6 cleanup), so the database is untouched.
+   - Does not touch `lib/` or `./MANIFEST.MF` when `jre/` is Java 21 (no `jre11/` to restore), because the previous application cannot run there.
    - Does not attempt to re-download anything.
 
 5. **If versions differ and JRE is 21 or greater (For future upgrades):**
@@ -225,8 +268,8 @@ Exit JVM
 **Handling:**
 - `migration.exe` detects the failure condition: `jre11/` backup exists AND `jre/` is missing or not yet the new JRE.
 - `migration.exe` auto-invokes `rollback.exe`.
-- `rollback.exe` restores application to previous state (see step 4a for full details).
-- Operator is shown rollback completion dialog and starts `run.bat` manually to return to the pre-migration state.
+- `rollback.exe` restores application to previous state, including the previous `lib/` and `./MANIFEST.MF` from the old updater's backup (see step 4a for full details).
+- Operator is shown rollback completion dialog and starts `run.bat` manually to return to the pre-migration state. The previous application starts and offers the upgrade again through the *"Update now / Update later"* prompt.
 
 ### Scenario 2: Migration Succeeds, But Operator Has Not Restarted Yet
 **Context:** migration.exe completes successfully (`jre/` is now Java 21, `lib/` has only `_launcher.jar`, `.TEMP/` has new JARs), but operator hasn't started the application yet.
@@ -274,7 +317,7 @@ Exit JVM
   - If disk space still insufficient → same error dialog, exit.
   - If unzip succeeds → continues with `migration.exe` as normal.
 - If `migration.exe` was already running when disk exhaustion hit: `migration.exe` detects incomplete `jre21_temp/` and auto-invokes `rollback.exe`.
-- `rollback.exe` restores `jre11/` → `jre/`, removes `jre21_temp/`, restores `run.bat_jre11` → `run.bat`, cleans `.TEMP/` and `.artifacts/`.
+- `rollback.exe` restores `jre11/` → `jre/`, removes `jre21_temp/`, restores `run.bat_jre11` → `run.bat`, restores the previous `lib/` and `./MANIFEST.MF` from the backup, cleans `.TEMP/` and `.artifacts/`.
 
 ### Scenario 6: .UNKNOWN_JARS Collision with Migration Files
 **Context:** An old .UNKNOWN_JARS file lists jre21.zip as unknown
@@ -321,8 +364,10 @@ Exit JVM
 - [ ] Implement `jre21_temp/` cleanup
 - [ ] Implement `run.bat` restore from `run.bat_jre11`
 - [ ] Implement `.TEMP/` cleanup
-- [ ] Implement operator dialog on completion
-- [ ] Verify `./MANIFEST.MF` is untouched (version mismatch preserved for retry)
+- [ ] Restore the previous `lib/` and `./MANIFEST.MF` from the old updater's backup (`<mosip.reg.rollback.path>/<version>_<date>/`) when back on Java 11; remove `.UNKNOWN_JARS` and the 1.3.0 `./MANIFEST.MF.sig`
+- [ ] Write the pre-1.3.0 `run.bat` when `run.bat_jre11` is missing and `run.bat` is the Java 21 one
+- [ ] Implement operator dialog on completion (with a distinct message when no backup was found)
+- [ ] Verify `./MANIFEST.MF` is either untouched or identical to the restored backup copy
 
 ### T5: Server-Side / Build Pipeline
 - [ ] Update `configure.sh` to sign `./MANIFEST.MF` and produce `./MANIFEST.MF.sig`
@@ -351,7 +396,7 @@ Exit JVM
 | P5 | Client already on 1.3.0 (Java 21), upgrade server has 1.4.0 | `softwareUpdateHandler` downloads new `./MANIFEST.MF` and artifacts to `.artifacts/`, prompts restart |
 | P6 | Operator restarts after P5 | `_launcher.jar` detects JRE 21, version diff triggers step 5, `lib.zip` downloaded and unzipped to `.TEMP/`, operator prompted to restart |
 | P7 | Operator restarts after P6 | `run.bat` copies `.TEMP/* → lib/`, versions match, normal startup, `ClientPreLoader` verifies all hashes |
-| P8 | Operator manually runs `rollback.exe` after successful migration but before first restart | JRE restored to Java 11, `run.bat` restored, `.TEMP/` and `.artifacts/` cleaned, version mismatch preserved for retry |
+| P8 | Operator manually runs `rollback.exe` after successful migration but before first restart | JRE restored to Java 11, `run.bat` restored, `lib/` and `./MANIFEST.MF` restored from the previous-version backup (no `_launcher.jar`), `.TEMP/` and `.artifacts/` cleaned. `run.bat` starts the previous application with no automatic download or migration; it shows *"Update now / Update later"*, and *Update now* upgrades again |
 | P9 | `./MANIFEST.MF.sig` is missing on startup | `_launcher.jar` downloads `.sig` from server, verifies successfully, proceeds normally |
 | P10 | `lib.zip` download interrupted mid-way, operator restarts | Resumable download resumes from last byte, completes successfully |
 
@@ -370,6 +415,7 @@ Exit JVM
 | N9 | Disk space exhaustion during `jre21.zip` unzip inside `migration.exe` | `migration.exe` auto-invokes `rollback.exe`; state restored |
 | N10 | `.artifacts/` deleted by operator between download and restart | `_launcher.jar` detects missing artifacts in step 3, re-downloads `lib.zip` and re-copies migration exes from `lib/` (1.3.0 transition) or treats as fresh start |
 | N11 | `registration-client.jar` marked in `.UNKNOWN_JARS` and deleted by `ClientPreLoader` before `_launcher.jar` runs | On next restart `_launcher.jar` is sole entry point, proceeds with migration as normal |
-| N12 | `rollback.exe` invoked when `jre11/` backup does not exist | `rollback.exe` skips JRE restore step, still cleans `.TEMP/` and `.artifacts/`, restores `run.bat` if backup exists, shows completion dialog |
+| N12 | `rollback.exe` invoked when `jre11/` backup does not exist | `rollback.exe` skips JRE restore step, still cleans `.TEMP/` and `.artifacts/`, restores `run.bat` if backup exists. If `jre/` is still Java 11, it also restores the previous `lib/` and `./MANIFEST.MF`. Shows completion dialog |
+| N15 | `rollback.exe` runs on Java 11 but the previous-version backup folder is missing | JRE and `run.bat` restored; `lib/` and `./MANIFEST.MF` left as they are; dialog says the previous version could not be restored and that starting `run.bat` retries the upgrade |
 | N13 | Network lost during `lib.zip` resumable download | Download pauses; on next restart (or reconnect) resumable download continues from last byte |
 | N14 | Upgrade server returns invalid signature for `./MANIFEST.MF.sig` (MITM scenario) | Signature verification fails (Case B), startup aborted, no files downloaded or overwritten |

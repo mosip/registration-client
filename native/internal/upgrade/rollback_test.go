@@ -38,7 +38,7 @@ func TestRollback_RestoresPreMigrationState(t *testing.T) {
 	base := stageAppRoot(t)
 	manifestBefore := mustRead(t, filepath.Join(base, "MANIFEST.MF"))
 
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("Rollback returned error: %v", err)
 	}
 
@@ -68,11 +68,11 @@ func TestRollback_RestoresPreMigrationState(t *testing.T) {
 
 func TestRollback_Idempotent(t *testing.T) {
 	base := stageAppRoot(t)
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("first Rollback: %v", err)
 	}
 	// Second run must be a clean no-op success (backups already consumed).
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("second Rollback (idempotency) returned error: %v", err)
 	}
 	if got := mustRead(t, filepath.Join(base, "jre", "marker.txt")); got != "jre11" {
@@ -89,7 +89,7 @@ func TestRollback_NoJreBackup_SkipsRestore(t *testing.T) {
 	}
 	jreBefore := mustRead(t, filepath.Join(base, "jre", "marker.txt")) // "partial"
 
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("Rollback returned error: %v", err)
 	}
 	// jre/ left as-is (no backup to restore from - must NOT be deleted).
@@ -112,7 +112,7 @@ func TestRollback_JreDeleted_RestoresFromBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("Rollback returned error: %v", err)
 	}
 

@@ -7,7 +7,7 @@ in-use files). `_launcher.jar` starts them and exits the JVM first.
 
 | Output | Role | Status |
 |--------|------|--------|
-| `rollback.exe`  | Restore the pre-migration state after a failed/aborted migration | **Logic complete** (`cmd/rollback`, 4 tests) |
+| `rollback.exe`  | Restore the pre-migration state after a failed/aborted migration | **Logic complete** (`cmd/rollback`; restores the previous JRE, run.bat, lib/ and MANIFEST.MF) |
 | `migration.exe` | Perform the Java 11 → 21 JRE swap | **Logic complete** (`cmd/migration`, 6 tests; auto-invokes `rollback.exe` on failure) |
 
 ## Why Go
@@ -30,7 +30,8 @@ native/
   internal/
     upgrade/         Migrate(base) + Rollback(base) - BOTH flows in upgrade.go
       upgrade.go
-      migrate_test.go / rollback_test.go / helpers_test.go   (6 + 4 tests)
+      previous.go    previous-version backup lookup + lib/ restore used by Rollback
+      migrate_test.go / rollback_test.go / rollback_previous_test.go / rollback_trigger_test.go / helpers_test.go
     appenv/          resolve app root from the exe location (not CWD)
     fsops/           idempotent move/remove/clean/restore (+ CopyFile, Unzip)
     jre/             detect JRE feature version from <jre>/release
@@ -49,11 +50,16 @@ Idempotent/resumable. Against the app root:
 ## `rollback.exe` behaviour (design step 4a)
 Idempotent, safe to re-run. Against the app root:
 1. `jre11/ → jre/` (skip if no backup — never deletes `jre/` without a replacement)
-2. remove `jre21_temp/`
-3. `run.bat_jre11 → run.bat` (skip if no backup)
-4. empty `.TEMP/`, remove `.artifacts/` (re-downloaded on retry — design P8 / N12 / Scenario 5)
-5. completion dialog
-6. **never touches `./MANIFEST.MF`** (preserves the version mismatch for retry) — asserted via a before/after fingerprint
+2. remove `jre21_temp/` (and a stale `jre21_temp.partial/`)
+3. `run.bat_jre11 → run.bat`; if that backup is missing and `run.bat` is still the Java 21 script, write the pre-1.3.0 `run.bat`
+4. **back on Java 11: restore the previous application** from the old updater's backup
+   (`<mosip.reg.rollback.path>/<version>_<date>/`, default `BackUp/`): `lib/` is replaced with the backup's
+   `lib/` (no `_launcher.jar`), `./MANIFEST.MF` is restored, and `.UNKNOWN_JARS` and the 1.3.0
+   `MANIFEST.MF.sig` are removed. `run.bat` then starts the previous version, which offers the upgrade again
+   through *Update now / Update later*. Without this, the launcher would re-run the migration on every start.
+5. empty `.TEMP/`, remove `.TEMP.restore/` and `.artifacts/` (re-downloaded on retry — design P8 / N12 / Scenario 5)
+6. completion dialog (a different message when no backup was found)
+7. `./MANIFEST.MF` must be either untouched, or identical to the backup copy restored in step 4; this is checked after the run
 
 ## Build + test (one step)
 ```powershell
