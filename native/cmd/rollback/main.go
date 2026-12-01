@@ -102,10 +102,10 @@ func run() int {
 
 // removeMigrationTools deletes migration.exe and rollback.exe once this process
 // has exited. Windows cannot delete a running executable, so a hidden cmd.exe,
-// started in base (no path to quote), waits a few seconds and then deletes them.
+// started in base (no path to quote), waits about a second and then deletes them.
 func removeMigrationTools(base string) error {
 	cmd := exec.Command("cmd.exe", "/D", "/C",
-		"ping -n 4 127.0.0.1 >NUL & del /F /Q migration.exe rollback.exe")
+		"ping -n 2 127.0.0.1 >NUL & del /F /Q migration.exe rollback.exe")
 	cmd.Dir = base
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	return cmd.Start()
