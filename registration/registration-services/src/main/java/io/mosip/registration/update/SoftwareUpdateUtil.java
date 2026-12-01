@@ -27,7 +27,7 @@ public class SoftwareUpdateUtil {
     private static final String READ_TIMEOUT = "mosip.registration.sw.file.download.read.timeout";
     private static final String libFolder = "lib/";
     private static final String UNKNOWN_JARS = ".UNKNOWN_JARS";
-    private static final String TEMP_DIRECTORY = ".TEMP";
+    static final String TEMP_DIRECTORY = ".TEMP";
     private static final String MANIFEST_FILE_NAME = "MANIFEST.MF";
     private static final String MANIFEST_SIG_FILE_NAME = MANIFEST_FILE_NAME + ".sig";
     public static final String ARTIFACTS_DIRECTORY = ".artifacts";

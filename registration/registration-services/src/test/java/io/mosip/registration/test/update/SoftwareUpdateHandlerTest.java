@@ -225,9 +225,8 @@ public class SoftwareUpdateHandlerTest {
 	}
 
 	@Test
-	public void doSoftwareUpgrade_binBackupRollbackCodeRemoved_neverTouchesBinFolder() throws Exception {
-		// bin/ backup+rollback was removed entirely (it was obsolete: jars moved to lib/ years ago and
-		// reg-client.zip never ships bin/), so no code path should create, back up, or restore it.
+	public void doSoftwareUpgrade_withoutBinFolder_skipsBinBackupAndRestore() throws Exception {
+		// reg-client.zip ships no bin/, so a fresh install has none (nor does this module's working dir).
 		Assert.assertFalse("precondition: no bin/ in the working dir", new File("bin").exists());
 		Attributes attributes = new Attributes();
 		attributes.put(Attributes.Name.MANIFEST_VERSION, "1.2.0-SNAPSHOT");

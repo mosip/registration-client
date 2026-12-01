@@ -33,6 +33,8 @@ public class ClientSetupValidator {
 
     private static boolean patch_downloaded = false;
     private static boolean unknown_jars_found = false;
+    // lib/ files that failed their hash (or were missing) and were re-downloaded to .TEMP/ (Case A).
+    private static final List<String> restoredFiles = new ArrayList<>();
     private static Stack<String> messages = new Stack<>();
 
 
@@ -98,6 +100,7 @@ public class ClientSetupValidator {
             logger.info("Checksum validation started with manifest version : {}", latestVersion);
 
             SoftwareUpdateUtil.clearTempDirectory();
+            restoredFiles.clear();
 
             if(SoftwareUpdateUtil.deleteUnknownJars(libManifest)) {
                 logger.info("Found unknown jars in the classpath !");
@@ -111,17 +114,13 @@ public class ClientSetupValidator {
                 String url = serverRegClientURL + latestVersion + SLASH + libFolder + SLASH + entry.getKey();
                 if(!file.exists()) {
                     logger.info("{} file doesn't exists, downloading it", entry.getKey());
-                    SoftwareUpdateUtil.download(url, entry.getKey());
-                    logger.info("Successfully downloaded the file : {}", entry.getKey());
-                    patch_downloaded = true;
+                    restoreFromServer(url, entry.getKey(), entry.getValue());
                     continue;
                 }
 
                 if(!SoftwareUpdateUtil.validateJarChecksum(file, entry.getValue())) {
                     logger.info("{} file checksum validation failed, downloading it", entry.getKey());
-                    SoftwareUpdateUtil.download(url, entry.getKey());
-                    logger.info("Successfully downloaded the latest file : {}", entry.getKey());
-                    patch_downloaded = true;
+                    restoreFromServer(url, entry.getKey(), entry.getValue());
                 }
             }
         } catch (Throwable e) {
@@ -132,12 +131,38 @@ public class ClientSetupValidator {
                 patch_downloaded);
     }
 
+    /**
+     * Case A: re-downloads a missing or tampered lib/ file to .TEMP/ and re-verifies its hash against
+     * lib/MANIFEST.MF. run.bat copies it into lib/ on the next start. A download that still fails the
+     * hash is deleted and the validation marked failed, so a bad file is never staged.
+     */
+    private void restoreFromServer(String url, String name, Attributes expected) throws RegBaseCheckedException {
+        SoftwareUpdateUtil.download(url, name);
+        File staged = new File(SoftwareUpdateUtil.TEMP_DIRECTORY, name);
+        if (!SoftwareUpdateUtil.validateJarChecksum(staged, expected)) {
+            logger.error("{} downloaded from the server failed its checksum, discarding it", name);
+            if (!staged.delete()) {
+                logger.warn("Could not delete {}", staged);
+            }
+            validation_failed = true;
+            return;
+        }
+        logger.info("Successfully downloaded and verified the file : {}", name);
+        restoredFiles.add(name);
+        patch_downloaded = true;
+    }
+
     public boolean isValidationFailed() {
         return validation_failed;
     }
 
     public boolean isPatch_downloaded() {
         return patch_downloaded;
+    }
+
+    /** The lib/ files re-downloaded to .TEMP/ by the last {@link #validateBuildSetup()} run. */
+    public List<String> getRestoredFiles() {
+        return Collections.unmodifiableList(new ArrayList<>(restoredFiles));
     }
 
     public boolean isUnknown_jars_found() {

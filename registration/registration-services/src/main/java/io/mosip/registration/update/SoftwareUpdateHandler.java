@@ -87,6 +87,7 @@ public class SoftwareUpdateHandler extends BaseService {
 	private static final int MAX_SIGNATURE_BYTES = 1024;
 	private static final String libFolder = "lib";
 	private static final String dbFolder = "db";
+	private static final String binFolder = "bin";
 	private static final String lastUpdatedTag = "lastUpdated";
 	private static final String SQL = "sql";
 	private static final String exectionSqlFile = "initial_db_scripts.sql";
@@ -149,7 +150,7 @@ public class SoftwareUpdateHandler extends BaseService {
 	 * Runs the pending DB upgrade scripts, once per process; later calls return the first outcome.
 	 *
 	 * @param jdbcTemplate template over the (already booted) local database
-	 * @param appRoot      application root holding MANIFEST.MF, lib/, db/
+	 * @param appRoot      application root holding MANIFEST.MF, lib/, db/, bin/
 	 * @param backUpPath   backup folder (mosip.reg.rollback.path), relative to appRoot
 	 * @return null when nothing needed upgrading, otherwise a success or error response
 	 */
@@ -398,6 +399,11 @@ public class SoftwareUpdateHandler extends BaseService {
 		File db = new File(backUpFolder, dbFolder);
 		db.mkdirs();
 
+		// Installs from reg-client.zip have no bin/, and copyDirectory throws on a missing source.
+		File binSource = dbFile(binFolder);
+		if (binSource.exists()) {
+			FileUtils.copyDirectory(binSource, new File(backUpFolder, binFolder));
+		}
 		FileUtils.copyDirectory(dbFile(libFolder), lib);
 		FileUtils.copyDirectory(dbFile(dbFolder), db);
 		FileUtils.copyFile(dbFile(manifestFile), new File(backUpFolder, manifestFile));
@@ -417,6 +423,10 @@ public class SoftwareUpdateHandler extends BaseService {
 	private static void dbUpgradeRollBackSetup(File backUpFolder) throws io.mosip.kernel.core.exception.IOException {
 		LOGGER.info("Replacing Backup of current version started");
 		if (backUpFolder.exists()) {
+			File binBackup = new File(backUpFolder, binFolder);
+			if (binBackup.exists()) {
+				FileUtils.copyDirectory(binBackup, dbFile(binFolder));
+			}
 			FileUtils.copyDirectory(new File(backUpFolder, libFolder), dbFile(libFolder));
 			FileUtils.copyFile(new File(backUpFolder, manifestFile), dbFile(manifestFile));
 		}
@@ -792,6 +802,9 @@ public class SoftwareUpdateHandler extends BaseService {
 
 	private void backUpSetup(File backUpFolder) throws io.mosip.kernel.core.exception.IOException {
 		LOGGER.info("Backup of current version started {}", backUpFolder);
+		// bin backup folder -- created by copyDirectory only when bin/ exists, so rollBackSetup can tell
+		File bin = new File(backUpFolder.getAbsolutePath() + SLASH + binFolder);
+
 		// lib backup folder
 		File lib = new File(backUpFolder.getAbsolutePath() + SLASH + libFolder);
 		lib.mkdirs();
@@ -803,6 +816,12 @@ public class SoftwareUpdateHandler extends BaseService {
 		// manifest backup file
 		File manifest = new File(backUpFolder.getAbsolutePath() + SLASH + manifestFile);
 
+		// reg-client.zip ships no bin/, and copyDirectory throws on a missing source, which used to
+		// abort every upgrade of a fresh install before anything was downloaded.
+		File binSource = new File(binFolder);
+		if (binSource.exists()) {
+			FileUtils.copyDirectory(binSource, bin);
+		}
 		FileUtils.copyDirectory(new File(libFolder), lib);
 		FileUtils.copyDirectory(new File(dbFolder), db);
 		FileUtils.copyFile(new File(manifestFile), manifest);
@@ -885,6 +904,10 @@ public class SoftwareUpdateHandler extends BaseService {
 	private void rollBackSetup(File backUpFolder) throws io.mosip.kernel.core.exception.IOException {
 		LOGGER.info("Replacing Backup of current version started");
 		if(backUpFolder.exists()) {
+			File binBackup = new File(backUpFolder.getAbsolutePath() + SLASH + binFolder);
+			if (binBackup.exists()) {
+				FileUtils.copyDirectory(binBackup, new File(binFolder));
+			}
 			FileUtils.copyDirectory(new File(backUpFolder.getAbsolutePath() + SLASH + libFolder), new File(libFolder));
 			FileUtils.copyFile(new File(backUpFolder.getAbsolutePath() + SLASH + manifestFile), new File(manifestFile));
 		}

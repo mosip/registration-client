@@ -375,6 +375,8 @@ public class RegistrationUIConstants {
 	public static final String CONFIRM_UPDATE = "CONFIRM_UPDATE";
 	public static final String UPDATE_COMPLETED = "UPDATE_COMPLETED";
 	public static final String UNABLE_TO_UPDATE = "UNABLE_TO_UPDATE";
+	public static final String UPDATE_DOWNLOADED = "UPDATE_DOWNLOADED";
+	public static final String UPDATE_DOWNLOADED_FORCED = "UPDATE_DOWNLOADED_FORCED";
 	public static final String UPDATE_LATER = "UPDATE_LATER";
 	public static final String UPDATE_FREEZE_TIME_EXCEED = "UPDATE_FREEZE_TIME_EXCEED";
 	public static final String SQL_EXECUTION_FAILED_AND_REPLACED = "SQL_EXECUTION_FAILED_AND_REPLACED";
