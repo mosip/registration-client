@@ -34,6 +34,14 @@ const (
 	dialogTitle    = "Registration Client - Rollback"
 	successMessage = "Rollback complete. Application restored to previous state. Please start using run.bat."
 
+	// restoredMessage is shown when the previous application version is back.
+	// The previous version offers the update from its next start, or at once via
+	// its "Check Updates" tile (it reads its update flag before checking).
+	restoredMessage = "Rollback complete. The previous version has been restored. " +
+		"Start the application using run.bat.\n\n" +
+		"The update will be offered again from the next start, or right away through " +
+		"Check Updates on the home screen after login."
+
 	backupMissingMessage = "Rollback complete: the previous Java runtime has been restored, but the backup " +
 		"of the previous application version was not found, so it could not be restored.\n\n" +
 		"Starting run.bat will retry the upgrade."
@@ -75,18 +83,19 @@ func run() int {
 		return 0
 	}
 	if result.PreviousVersion == "" {
+		// Still on Java 21 (no jre11/ to restore): the upgrade stays in place.
 		log.Printf("rollback completed successfully")
-	} else {
-		log.Printf("rollback completed successfully - version %s restored", result.PreviousVersion)
+		ui.ShowInfo(dialogTitle, successMessage)
+		return 0
 	}
-	ui.ShowInfo(dialogTitle, successMessage)
-	if result.PreviousVersion != "" {
-		// The previous version is back and never had migration.exe or
-		// rollback.exe; remove them now the operator has closed the dialog.
-		// Best-effort: "Update now" copies fresh ones in again.
-		if err := removeMigrationTools(base); err != nil {
-			log.Printf("could not remove migration.exe/rollback.exe: %v", err)
-		}
+
+	log.Printf("rollback completed successfully - version %s restored", result.PreviousVersion)
+	ui.ShowInfo(dialogTitle, restoredMessage)
+	// The previous version never had migration.exe or rollback.exe; remove them
+	// now the operator has closed the dialog. Best-effort: "Update now" copies
+	// fresh ones in again.
+	if err := removeMigrationTools(base); err != nil {
+		log.Printf("could not remove migration.exe/rollback.exe: %v", err)
 	}
 	return 0
 }
