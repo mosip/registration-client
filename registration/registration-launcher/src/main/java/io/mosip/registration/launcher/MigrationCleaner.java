@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static io.mosip.registration.launcher.MigrationArtifacts.DIR_ARTIFACTS;
+import static io.mosip.registration.launcher.MigrationArtifacts.DIR_JRE;
+import static io.mosip.registration.launcher.MigrationArtifacts.DIR_JRE11_BACKUP;
 import static io.mosip.registration.launcher.MigrationArtifacts.DIR_JRE21_TEMP;
 import static io.mosip.registration.launcher.MigrationArtifacts.DIR_JRE21_TEMP_PARTIAL;
 import static io.mosip.registration.launcher.MigrationArtifacts.DIR_TEMP_RESTORE;
@@ -49,7 +51,51 @@ public final class MigrationCleaner {
     }
 
     /**
-     * Removes the known migration artifacts under {@code baseDir} if present.
+     * Step 6 cleanup on a normal startup: removes the migration artifacts and, once the client is
+     * running on the migrated Java 21 runtime, the {@code jre11/} backup.
+     * <p>
+     * {@code jre11/} is read only by {@code rollback.exe}, which this same cleanup deletes, so after the
+     * first normal start nothing can use it and it would stay behind as ~190MB on every upgraded
+     * machine. It is removed only when this JVM is Java 21+ and was started from {@code <baseDir>/jre},
+     * i.e. the migrated runtime demonstrably works. On any other runtime (still Java 11, or launched from
+     * a different Java) the backup is kept, because a rollback may still need it.
+     *
+     * @param baseDir  the application root
+     * @param javaHome the running JVM's {@code java.home}
+     * @param jreMajor the running JVM's major version
+     * @return the names of artifacts that were present and successfully removed
+     */
+    public static List<String> cleanup(File baseDir, File javaHome, int jreMajor) {
+        List<String> removed = cleanup(baseDir);
+        File backup = new File(baseDir, DIR_JRE11_BACKUP);
+        if (backup.exists() && runsOnMigratedJre(baseDir, javaHome, jreMajor)) {
+            if (deleteRecursively(backup)) {
+                removed.add(DIR_JRE11_BACKUP);
+                LOGGER.info("Removed the {} backup - the client runs on the migrated Java {} runtime",
+                        DIR_JRE11_BACKUP, jreMajor);
+            }
+        }
+        return removed;
+    }
+
+    /** True when the JVM is Java 21+ and its home is {@code <baseDir>/jre}. */
+    static boolean runsOnMigratedJre(File baseDir, File javaHome, int jreMajor) {
+        if (jreMajor < 21 || javaHome == null) {
+            return false;
+        }
+        try {
+            File home = javaHome.getCanonicalFile();
+            File jre = new File(baseDir, DIR_JRE).getCanonicalFile();
+            return home.equals(jre);
+        } catch (IOException e) {
+            LOGGER.warn("Could not resolve the Java home {} - keeping {}", javaHome, DIR_JRE11_BACKUP, e);
+            return false;
+        }
+    }
+
+    /**
+     * Removes the known migration artifacts under {@code baseDir} if present. Never touches
+     * {@code jre11/}; see {@link #cleanup(File, File, int)}.
      *
      * @param baseDir the application root
      * @return the names of artifacts that were present and successfully removed

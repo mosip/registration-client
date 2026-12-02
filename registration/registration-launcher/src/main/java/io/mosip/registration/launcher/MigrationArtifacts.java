@@ -25,6 +25,9 @@ public final class MigrationArtifacts {
     public static final String DIR_ARTIFACTS = ".artifacts";
     public static final String DIR_TEMP = ".TEMP";
     public static final String DIR_LIB = "lib";
+    public static final String DIR_JRE = "jre";
+    /** Backup of the Java 11 {@code jre/} made by {@code migration.exe}; only {@code rollback.exe} reads it. */
+    public static final String DIR_JRE11_BACKUP = "jre11";
     public static final String DIR_JRE21_TEMP = "jre21_temp";
     /**
      * Scratch directory jre21.zip is unzipped into, renamed to {@link #DIR_JRE21_TEMP} only once the

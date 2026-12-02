@@ -164,4 +164,75 @@ public class MigrationCleanerTest {
         assertFalse("an abandoned partial must not keep .artifacts/ alive", artifacts.exists());
         assertTrue(removed.contains(".artifacts"));
     }
+
+    @Test
+    public void cleanupOnMigratedJava21_removesTheJre11BackupWithTheRollbackExe() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        File jre11 = jreBackup(root);
+        Files.write(new File(root, "rollback.exe").toPath(), "x".getBytes());
+
+        List<String> removed = MigrationCleaner.cleanup(root, jre, 21);
+
+        assertFalse(jre11.exists());
+        assertTrue(removed.contains("jre11"));
+        assertTrue(removed.contains("rollback.exe"));
+        assertTrue("the running runtime must never be touched", jre.exists());
+    }
+
+    @Test
+    public void cleanupOnJava11_keepsTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        File jre11 = jreBackup(root);
+
+        List<String> removed = MigrationCleaner.cleanup(root, jre, 11);
+
+        assertTrue(jre11.exists());
+        assertFalse(removed.contains("jre11"));
+    }
+
+    @Test
+    public void cleanupOnAJava21OutsideTheAppJre_keepsTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        assertTrue(new File(root, "jre").mkdirs());
+        File otherJava = folder.newFolder("system-java21");
+        File jre11 = jreBackup(root);
+
+        List<String> removed = MigrationCleaner.cleanup(root, otherJava, 21);
+
+        assertTrue("jre/ itself is not proven to work, so a rollback may still need the backup", jre11.exists());
+        assertFalse(removed.contains("jre11"));
+        assertTrue(MigrationCleaner.cleanup(root, null, 21).isEmpty());
+        assertTrue(jre11.exists());
+    }
+
+    @Test
+    public void cleanupWithoutAJre11Backup_isANoOpForIt() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+
+        assertTrue(MigrationCleaner.cleanup(root, jre, 21).isEmpty());
+        assertTrue(jre.exists());
+    }
+
+    @Test
+    public void singleArgumentCleanup_neverTouchesTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        File jre11 = jreBackup(root);
+
+        assertTrue(MigrationCleaner.cleanup(root).isEmpty());
+        assertTrue(jre11.exists());
+    }
+
+    private static File jreBackup(File root) throws IOException {
+        File jre11 = new File(root, "jre11");
+        Files.createDirectories(new File(jre11, "bin").toPath());
+        Files.write(new File(jre11, "bin/java.exe").toPath(), "java11".getBytes());
+        Files.write(new File(jre11, "release").toPath(), "JAVA_VERSION=\"11.0.8\"".getBytes());
+        return jre11;
+    }
 }

@@ -34,7 +34,7 @@ Switching from JRE 11 to JRE 21 requires changing run.bat to point to a new JRE 
 ### Rolling back the 1.2.0.x → 1.3.0 (Java 21) upgrade
 
 `rollback.exe` is in the installation folder from the moment the launcher prepares the migration until the
-first successful start of 1.3.0, when step 6 removes it. It is run automatically when `migration.exe` fails.
+first successful start of 1.3.0, when step 6 removes it together with the `jre11/` backup it restores from. It is run automatically when `migration.exe` fails.
 An operator can also run it by hand, for example after *"JRE migration complete"* and before starting
 the application.
 
@@ -203,6 +203,7 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
      - Remove `run.bat_jre11` if exists.
      - Remove `migration.exe` if exists.
      - Remove `rollback.exe` if exists.
+     - Remove the `jre11/` backup if it exists, but only when the launcher is running on Java 21 or later from the application's own `jre/`. Only `rollback.exe` reads `jre11/`, and it is removed in this same step, so the backup would otherwise stay behind as about 190 MB of unused files. On any other runtime the backup is kept.
      - Remove `.TEMP.restore/` if exists.
      - Remove `.artifacts/` if exists, unless it holds a resumable download (`.part` files) less than 30 days old from an interrupted later upgrade.
      - Cleanup is best-effort: a file that cannot be deleted is logged and startup continues. The logs (`migration.log`, `rollback.log`) are kept.
@@ -323,7 +324,7 @@ Every message an operator can see during an upgrade, as shown by the current cod
 - On next operator-initiated start via `run.bat`:
   - `run.bat` copies `.TEMP/*` → `lib/`
   - `_launcher.jar` detects JRE 21, versions match → normal startup
-  - Step 6 cleanup runs (removes `jre21_temp/`, `run.bat_jre11`, `migration.exe`, `rollback.exe`, `.artifacts/`)
+  - Step 6 cleanup runs (removes `jre21_temp/`, `run.bat_jre11`, `migration.exe`, `rollback.exe`, `.artifacts/` and the `jre11/` backup)
 
 ### Scenario 3: Operator Force-Kills During migration.exe Execution
 **Context:** Operator kills the process while migration.exe is mid-execution. State may be inconsistent (e.g., `jre11/` backed up but `jre/` partially populated).
@@ -425,6 +426,7 @@ All tasks below are implemented in the current code. Open items are listed under
 - [x] Implement JRE 11 migration path (step 3): artifact copy/verify, `lib.zip` download, unzip, exe copy, `run.bat` backup, launch `migration.exe`
 - [x] Implement JRE 21 update path (step 5): `lib/MANIFEST.MF` download & verify, `lib.zip` resumable download, unzip to `.TEMP/`
 - [x] Implement step 6 cleanup logic (post-migration artefact removal)
+- [x] Remove the `jre11/` backup in step 6 once the launcher runs on the migrated Java 21 `jre/`
 - [x] Implement Case A for application-root files (`run.bat`): verify on normal startup, restore to `.TEMP.restore/`, place on restart
 - [x] Implement `JOptionPane`-based operator dialogs for all error, info, and prompt states
 - [x] Implement `GraphicsEnvironment.isHeadless()` guard for headless environments
@@ -471,7 +473,7 @@ All tasks below are implemented in the current code. Open items are listed under
 | P1 | Fresh `<1.3.0` client detects 1.3.0 on upgrade server | The `<1.3.0` handler downloads the artifacts into `lib/` (old behaviour) and prompts restart; `_launcher.jar` copies them to `.artifacts/` in step 3 |
 | P2 | Operator restarts after P1 | `_launcher.jar` detects JRE 11, downloads `lib.zip`, unzips to `.TEMP/`, launches `migration.exe` |
 | P3 | `migration.exe` runs successfully end-to-end | `jre/` is Java 21, `lib/` has `_launcher.jar`, `.TEMP/` has new JARs, operator prompted to start |
-| P4 | Operator starts application after P3 | `run.bat` copies `.TEMP/* → lib/`, `_launcher.jar` detects JRE 21, versions match, cleanup runs, `ClientPreLoader` starts normally |
+| P4 | Operator starts application after P3 | `run.bat` copies `.TEMP/* → lib/`, `_launcher.jar` detects JRE 21, versions match, cleanup runs (including the `jre11/` backup), `ClientPreLoader` starts normally |
 | P5 | Client already on 1.3.0 (Java 21), upgrade server has 1.4.0 | `softwareUpdateHandler` downloads new `./MANIFEST.MF` and artifacts to `.artifacts/` in the background, then shows *"The update has been downloaded…"* with *Restart Now / Restart Later* |
 | P6 | Operator restarts after P5 | `_launcher.jar` detects JRE 21, version diff triggers step 5, `lib.zip` downloaded and unzipped to `.TEMP/`, operator prompted to restart |
 | P7 | Operator restarts after P6 | `run.bat` copies `.TEMP/* → lib/`, versions match, normal startup, `ClientPreLoader` verifies all hashes |

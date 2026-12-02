@@ -41,7 +41,7 @@ native/
 ## `migration.exe` behaviour (design step 4)
 Idempotent/resumable. Against the app root:
 1. extract `.artifacts/jre21.zip → jre21_temp/` (only if missing — done first so a failed extract never destroys `jre/`)
-2. back up `jre/ → jre11/` (once, only when on JRE 11)
+2. back up `jre/ → jre11/` (once, only when on JRE 11). `jre11/` is kept for `rollback.exe` only: on the first normal start on Java 21, the launcher's step 6 cleanup removes it along with `migration.exe` and `rollback.exe`
 3. promote `jre21_temp/ → jre/` (delete old `jre/`, rename)
 4. reset `lib/` to just `_launcher.jar` (new jars arrive from `.TEMP/` via `run.bat` on restart)
 5. restore `run.bat` from `.artifacts/`
