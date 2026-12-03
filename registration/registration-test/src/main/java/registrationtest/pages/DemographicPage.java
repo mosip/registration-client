@@ -369,6 +369,13 @@ public class DemographicPage {
                 } else {
                     skipPoeOnBiometricScreen();
                 }
+            } else if (hasExceptionPhotoOnBiometricScreen()) {
+                // Lost UIN has no document screen. Proof of a missing biometric is the exception photo
+                // already captured on the biometric screen.
+                if (deleteAfterUpload) {
+                    throw new AssertionError(label + " has an exception photo but no POE document to delete");
+                }
+                skipPoeOnBiometricScreen();
             } else {
                 throw new AssertionError(
                         label + " requires a Documents screen or proofOfException on the biometric screen");
@@ -465,6 +472,19 @@ public class DemographicPage {
         }
         for (Schema field : biometricScreen.getFields()) {
             if (isPoeField(field)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasExceptionPhotoOnBiometricScreen() {
+        Screens biometricScreen = findBiometricScreen();
+        if (biometricScreen == null || biometricScreen.getFields() == null) {
+            return false;
+        }
+        for (Schema field : biometricScreen.getFields()) {
+            if (field.exceptionPhotoRequired) {
                 return true;
             }
         }
