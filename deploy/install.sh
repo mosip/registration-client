@@ -113,9 +113,16 @@ function installing_regclient() {
   fi
 
   # Prefer label selector (matches common.labels.standard / release instance); fall back to release name.
-  CURRENT_METADATA=$(kubectl -n $NS get cm -l "app.kubernetes.io/instance=${RELEASE_NAME}" -o jsonpath='{.items[0].data.maven-metadata\.xml}' 2>/dev/null || true)
+  # Distinguish API failure from "not deployed yet" so a transient kubectl error cannot restart the grace period.
+  if ! CURRENT_METADATA=$(kubectl -n "$NS" get cm -l "app.kubernetes.io/instance=${RELEASE_NAME}" -o jsonpath='{range .items[*]}{.data.maven-metadata\.xml}{end}'); then
+    echo "ERROR: cannot read deployed regclient ConfigMap metadata; EXITING." >&2
+    exit 1
+  fi
   if [[ -z "$CURRENT_METADATA" ]]; then
-    CURRENT_METADATA=$(kubectl -n $NS get cm "$RELEASE_NAME" -o jsonpath='{.data.maven-metadata\.xml}' 2>/dev/null || true)
+    if ! CURRENT_METADATA=$(kubectl -n "$NS" get cm "$RELEASE_NAME" --ignore-not-found -o jsonpath='{.data.maven-metadata\.xml}'); then
+      echo "ERROR: cannot read deployed regclient ConfigMap metadata; EXITING." >&2
+      exit 1
+    fi
   fi
   CURRENT_VERSION=$(echo "$CURRENT_METADATA" | sed -n 's:.*<version>\(.*\)</version>.*:\1:p' | head -1)
   CURRENT_LAST_UPDATED=$(echo "$CURRENT_METADATA" | sed -n 's:.*<lastUpdated>\([0-9]*\)</lastUpdated>.*:\1:p' | head -1)
