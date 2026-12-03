@@ -26,15 +26,14 @@
 {{- end -}}
 {{- if eq $lastUpdated "" -}}
   {{- fail "regclient.lastUpdated is required (yyyyMMddHHmmss) on first install. On same-version upgrade it can be omitted to keep the existing ConfigMap value. Quote it in values files or use --set-string." -}}
-{{- end -}}
-{{- if not (regexMatch "^[0-9]{14}$" $lastUpdated) -}}
+{{- else if not (regexMatch "^[0-9]{14}$" $lastUpdated) -}}
   {{- fail (printf "regclient.lastUpdated must be exactly 14 digits (yyyyMMddHHmmss), got %q. Quote it in values files or use --set-string." $lastUpdated) -}}
-{{- end -}}
-{{- if eq $lastUpdated "20200729125958" -}}
+{{- else if eq $lastUpdated "20200729125958" -}}
   {{- fail "regclient.lastUpdated must not be the legacy hard-coded value 20200729125958 (it forces every client update). Pass a current yyyyMMddHHmmss date." -}}
-{{- end -}}
-{{- /* Reject calendar-invalid values (e.g. month 13, 29 Feb on non-leap years); client Calendar is lenient. */ -}}
-{{- $_ := mustToDate "20060102150405" $lastUpdated }}
+{{- else -}}
+  {{- /* Reject calendar-invalid values (e.g. month 13, 29 Feb on non-leap years); client Calendar is lenient. */ -}}
+  {{- $_ := mustToDate "20060102150405" $lastUpdated -}}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
