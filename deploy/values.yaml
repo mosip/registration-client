@@ -15,6 +15,8 @@ image:
   #   - myRegistryKeySecretName
 
 regclient:
+  ## Must exactly match the registration-client build version.
+  ## lastUpdated is NOT set here; install.sh asks for it (default: now) and passes --set-string. See README.md.
   version: 1.2.0.1-SNAPSHOT
   mountDir: /home/mosip/build_files/
   ## Currently this is hardcoded. Will change in the future
