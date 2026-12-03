@@ -70,6 +70,16 @@ job:
     rolebindingname: keystorerolebinding
 regclient:
   version: 1.3.0-beta.2
+  ## Date (yyyyMMddHHmmss, client local wall-clock) from which this version is available. Published as <lastUpdated>
+  ## in maven-metadata.xml; clients force the update once mosip.registration.softwareUpdateCheck_configured_frequency
+  ## days have passed since this date. Required on first install; on upgrade, omit to keep the existing ConfigMap value
+  ## (Helm lookup). Quote in values files or use --set-string. Rejected if empty (first install) or the legacy 20200729125958.
+  lastUpdated: ""
+  ## Date (yyyyMMddHHmmss, client local wall-clock) from which this version is available. Published as <lastUpdated>
+  ## in maven-metadata.xml; clients force the update once mosip.registration.softwareUpdateCheck_configured_frequency
+  ## days have passed since this date. Required on first install; on upgrade, omit to keep the existing ConfigMap value
+  ## (Helm lookup). Quote in values files or use --set-string. Rejected if empty (first install) or the legacy 20200729125958.
+  lastUpdated: ""
   mountDir: /home/mosip/build_files/
   upgradeServerUrl: https://regclient.sandbox.xzy.net
   hostName: https://api-internal.sandbox.mosip.net
