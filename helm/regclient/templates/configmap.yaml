@@ -1,11 +1,34 @@
-{{- $lastUpdated := toString (required "regclient.lastUpdated is required (yyyyMMddHHmmss)" .Values.regclient.lastUpdated) }}
-{{- if not (regexMatch "^[0-9]{14}$" $lastUpdated) }}
-{{- fail (printf "regclient.lastUpdated must be exactly 14 digits (yyyyMMddHHmmss), got %q. Quote it in values files or use --set-string." $lastUpdated) }}
+{{- /*
+  lastUpdated must be set on first install (issue #849 AC). On upgrade, if the value is omitted,
+  reuse the existing ConfigMap so Helmsman / plain helm upgrade / CI do not wipe the grace period.
+  lookup returns empty during `helm template` without a cluster, so those paths still require the value.
+*/ -}}
+{{- $cmName := include "common.names.fullname" . -}}
+{{- $lastUpdated := "" -}}
+{{- if and .Values.regclient.lastUpdated (ne (toString .Values.regclient.lastUpdated) "") -}}
+  {{- $lastUpdated = toString .Values.regclient.lastUpdated -}}
+{{- else -}}
+  {{- $existing := lookup "v1" "ConfigMap" .Release.Namespace $cmName -}}
+  {{- if and $existing $existing.data (index $existing.data "maven-metadata.xml") -}}
+    {{- $match := regexFind "<lastUpdated>[0-9]{14}</lastUpdated>" (index $existing.data "maven-metadata.xml") -}}
+    {{- if $match -}}
+      {{- $lastUpdated = trimSuffix "</lastUpdated>" (trimPrefix "<lastUpdated>" $match) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if eq $lastUpdated "" -}}
+  {{- fail "regclient.lastUpdated is required (yyyyMMddHHmmss) on first install. On upgrade it can be omitted to keep the existing ConfigMap value. Quote it in values files or use --set-string." -}}
+{{- end -}}
+{{- if not (regexMatch "^[0-9]{14}$" $lastUpdated) -}}
+  {{- fail (printf "regclient.lastUpdated must be exactly 14 digits (yyyyMMddHHmmss), got %q. Quote it in values files or use --set-string." $lastUpdated) -}}
+{{- end -}}
+{{- if eq $lastUpdated "20200729125958" -}}
+  {{- fail "regclient.lastUpdated must not be the legacy hard-coded value 20200729125958 (it forces every client update). Pass a current yyyyMMddHHmmss date." -}}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ template "common.names.fullname" . }}
+  name: {{ $cmName }}
   namespace: {{ .Release.Namespace }}
   labels: {{- include "common.labels.standard" . | nindent 4 }}
     {{- if .Values.commonLabels }}
