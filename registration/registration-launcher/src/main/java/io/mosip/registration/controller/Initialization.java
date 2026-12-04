@@ -15,6 +15,7 @@ import io.mosip.registration.launcher.LibUpdater;
 import io.mosip.registration.launcher.MigrationCleaner;
 import io.mosip.registration.launcher.MigrationLauncher;
 import io.mosip.registration.launcher.NormalStartup;
+import io.mosip.registration.launcher.RootFileRestorer;
 import io.mosip.registration.launcher.StartupAction;
 import io.mosip.registration.launcher.StartupEvaluator;
 import io.mosip.registration.launcher.common.LauncherLog;
@@ -27,6 +28,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.PublicKey;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.jar.Manifest;
 
@@ -36,7 +38,7 @@ import java.util.jar.Manifest;
  * <p>
  * Kept under the {@code io.mosip.registration.controller} package with the same FQN as the legacy
  * client entry point so the existing {@code run.bat} resolves it from {@code _launcher.jar} during
- * the {@code <1.3.0 -> 1.3.0} transition (classpath order: {@code _launcher.jar} sorts first).
+ * the {@code 1.2.0.2 -> 1.3.0} transition (classpath order: {@code _launcher.jar} sorts first).
  * <p>
  * <b>Constraint:</b> the migration code paths run under the Java 11 JRE and MUST NOT load any class
  * from {@code registration-client.jar} or other Java 21 jars. Normal startup (the Java 21 path) must
@@ -134,7 +136,10 @@ public class Initialization {
                     // than more work here — deferring cleanup until start() returns is not it, since a
                     // client that exits the JVM itself would never reach it.
                     NormalStartup.Launch launch = NormalStartup.prepare();
-                    MigrationCleaner.cleanup(APP_ROOT);
+                    // Case A for root files (AC11): before cleanup, which removes .TEMP.restore/.
+                    restoreRootFiles(evaluation.verifiedRootManifest());
+                    MigrationCleaner.cleanup(APP_ROOT, new File(System.getProperty("java.home")), jreMajor,
+                            ManifestVerifier.getVersion(evaluation.verifiedRootManifest()));
                     launch.start(args);
                 } catch (ReflectiveOperationException | LinkageError e) {
                     LOGGER.error("Failed to launch ClientApplication", e);
@@ -184,6 +189,43 @@ public class Initialization {
                 System.exit(1);
                 break;
         }
+    }
+
+    /**
+     * Case A for the application-root files (#807 AC11). Places a file restored on an earlier start, then
+     * checks the root files against the signature-verified root manifest. A failing file is restored to
+     * {@code .TEMP.restore/} and the operator asked to restart; the file is placed on that restart. If it
+     * cannot be restored (for example, the client is offline), the operator is told and startup continues:
+     * the client works offline, and the file is checked again on the next start.
+     */
+    private static void restoreRootFiles(Manifest verifiedRootManifest) {
+        RootFileRestorer.applyPending(APP_ROOT, verifiedRootManifest);
+        List<String> failing;
+        try {
+            failing = RootFileRestorer.findFailing(APP_ROOT, verifiedRootManifest);
+        } catch (IOException e) {
+            LOGGER.error("Could not check the application root files", e);
+            return;
+        }
+        if (failing.isEmpty()) {
+            return;
+        }
+        LauncherDialogs.ProgressHandle progress = LauncherDialogs.progress("Checking the application files…");
+        try {
+            LauncherConfig config = LauncherConfig.load(CONFIG_FILE);
+            String version = requireVersion(ManifestVerifier.getVersion(verifiedRootManifest));
+            RootFileRestorer.stage(APP_ROOT, verifiedRootManifest, failing, config.rootArtifactBaseUrl(version),
+                    CONNECT_TIMEOUT, READ_TIMEOUT, progress::message);
+        } catch (Exception e) {
+            progress.close();
+            LOGGER.error("Could not restore {} from the upgrade server", failing, e);
+            LauncherDialogs.error(String.join(", ", failing) + " integrity check failed and could not be "
+                    + "restored from the server: " + e.getMessage() + ". It will be checked again on the next start.");
+            return;
+        }
+        progress.close();
+        LauncherDialogs.info("Integrity restored. Please exit & restart the application manually.");
+        System.exit(0);
     }
 
     /** Case C: download the missing root {@code MANIFEST.MF.sig}, then re-evaluate once. */
@@ -316,12 +358,14 @@ public class Initialization {
             // Case B propagated from stage(): show the security alert, consistent with handleLibUpdate,
             // rather than the generic "failed to prepare" message that would invite a retry of a tamper.
             LOGGER.error("Security alert preparing JRE migration", e);
-            LauncherDialogs.error("Security alert: lib signature invalid. Update aborted.");
+            LauncherDialogs.error("Security alert: lib/MANIFEST.MF signature invalid. Update aborted.");
             System.exit(1);
         } catch (Exception e) {
             progress.close();
             LOGGER.error("Failed to prepare JRE migration", e);
-            LauncherDialogs.error("Failed to prepare the update: " + e.getMessage());
+            LauncherDialogs.error(isOutOfDiskSpace(e)
+                    ? "Insufficient disk space while preparing the update. Please free up space and restart."
+                    : "Failed to prepare the update: " + e.getMessage());
             System.exit(1);
         }
     }
@@ -345,11 +389,11 @@ public class Initialization {
                     System.exit(0);
                     break;
                 case ABORT_INVALID_SIGNATURE:
-                    LauncherDialogs.error("Security alert: lib signature invalid. Update aborted.");
+                    LauncherDialogs.error("Security alert: lib/MANIFEST.MF signature invalid. Update aborted.");
                     System.exit(1);
                     break;
                 case VERIFY_FAILED:
-                    LauncherDialogs.error("Update integrity check failed. Please retry.");
+                    LauncherDialogs.error("Update integrity check failed. Please restart the application to retry.");
                     System.exit(1);
                     break;
                 default:
@@ -363,9 +407,32 @@ public class Initialization {
         } catch (Exception e) {
             progress.close();
             LOGGER.error("Lib update failed", e);
-            LauncherDialogs.error("Update failed: " + e.getMessage());
+            LauncherDialogs.error(isOutOfDiskSpace(e)
+                    ? "Insufficient disk space while preparing the update. Please free up space and restart."
+                    : "Update failed: " + e.getMessage());
             System.exit(1);
         }
+    }
+
+    /**
+     * True when {@code e} (or a cause) reports a full disk: the downloader's own pre-check
+     * ("Not enough space available to download"), Windows ("There is not enough space on the disk")
+     * or Linux ("No space left on device"). Used only to choose the operator message (design N8).
+     */
+    static boolean isOutOfDiskSpace(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message != null) {
+                String m = message.toLowerCase(java.util.Locale.ROOT);
+                if (m.contains("not enough space") || m.contains("no space left")) {
+                    return true;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
     }
 
     /** Validates a resolved manifest version, failing clearly if it is absent/blank. */

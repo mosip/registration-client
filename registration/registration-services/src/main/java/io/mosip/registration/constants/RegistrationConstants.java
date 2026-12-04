@@ -1412,6 +1412,8 @@ public class RegistrationConstants {
 	public static final String PAGE_NAVIGATION_CANCEL = "PAGE_NAVIGATION_CANCEL";
 	public static final String UPDATE_NOW_LABEL = "UPDATE_NOW_LABEL";
 	public static final String UPDATE_LATER_LABEL = "UPDATE_LATER_LABEL";
+	public static final String RESTART_NOW_LABEL = "RESTART_NOW_LABEL";
+	public static final String RESTART_LATER_LABEL = "RESTART_LATER_LABEL";
 	public static String CANCEL_MSG = "CANCEL_LABEL";
 	public static final String PUBLIC_KEY_REF_ID = "packet-encryption-key";
 	public static final String USER_DETAIL_SALT_SERVICE_NAME = "user_salt_details";

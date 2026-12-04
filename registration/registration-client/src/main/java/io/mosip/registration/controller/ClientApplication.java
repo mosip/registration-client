@@ -42,6 +42,7 @@ import io.mosip.registration.service.config.LocalConfigService;
 import io.mosip.registration.service.login.LoginService;
 import io.mosip.registration.update.ClientIntegrityValidator;
 import io.mosip.registration.update.SoftwareUpdateHandler;
+import io.mosip.registration.update.StartupVerifiedMarker;
 import io.mosip.registration.util.restclient.AuthTokenUtilService;
 import io.mosip.registration.util.restclient.ServiceDelegateUtil;
 import javafx.application.Application;
@@ -123,6 +124,8 @@ public class ClientApplication extends Application {
 			loginController.loadInitialScreen(primaryStage);
 
 			LOGGER.info("Login screen loaded {}", new SimpleDateFormat(RegistrationConstants.HH_MM_SS).format(System.currentTimeMillis()));
+			// Lets the launcher remove the jre11/ backup on a later start, now this version has started.
+			StartupVerifiedMarker.record(new java.io.File("."));
 
 		} catch (Exception exception) {
 			LOGGER.error("Application Initialization Error {}",new SimpleDateFormat(RegistrationConstants.HH_MM_SS).format(System.currentTimeMillis()),
