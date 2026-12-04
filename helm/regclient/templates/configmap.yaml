@@ -1,7 +1,43 @@
+{{- /*
+  lastUpdated must be set on first install (issue #849 AC). On upgrade of the same version, if the
+  value is omitted, reuse the existing ConfigMap so Helmsman / plain helm upgrade / CI do not wipe
+  the grace period. A version change requires an explicit lastUpdated. lookup returns empty during
+  `helm template` without a cluster, so those paths still require the value.
+*/ -}}
+{{- $cmName := include "common.names.fullname" . -}}
+{{- $lastUpdated := "" -}}
+{{- if and .Values.regclient.lastUpdated (ne (toString .Values.regclient.lastUpdated) "") -}}
+  {{- $lastUpdated = toString .Values.regclient.lastUpdated -}}
+{{- else -}}
+  {{- $existing := lookup "v1" "ConfigMap" .Release.Namespace $cmName -}}
+  {{- if and $existing $existing.data (index $existing.data "maven-metadata.xml") -}}
+    {{- $metadata := index $existing.data "maven-metadata.xml" -}}
+    {{- $storedVersionMatch := regexFind "<version>[^<]+</version>" $metadata -}}
+    {{- $storedVersion := trimSuffix "</version>" (trimPrefix "<version>" $storedVersionMatch) -}}
+    {{- $expectedVersion := printf "%v" .Values.regclient.version -}}
+    {{- if ne $storedVersion $expectedVersion -}}
+      {{- fail (printf "regclient.lastUpdated is required when regclient.version changes (deployed %q -> %q). Pass --set-string regclient.lastUpdated=<yyyyMMddHHmmss>." $storedVersion $expectedVersion) -}}
+    {{- end -}}
+    {{- $match := regexFind "<lastUpdated>[0-9]{14}</lastUpdated>" $metadata -}}
+    {{- if $match -}}
+      {{- $lastUpdated = trimSuffix "</lastUpdated>" (trimPrefix "<lastUpdated>" $match) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if eq $lastUpdated "" -}}
+  {{- fail "regclient.lastUpdated is required (yyyyMMddHHmmss) on first install. On same-version upgrade it can be omitted to keep the existing ConfigMap value. Quote it in values files or use --set-string." -}}
+{{- else if not (regexMatch "^[0-9]{14}$" $lastUpdated) -}}
+  {{- fail (printf "regclient.lastUpdated must be exactly 14 digits (yyyyMMddHHmmss), got %q. Quote it in values files or use --set-string." $lastUpdated) -}}
+{{- else if eq $lastUpdated "20200729125958" -}}
+  {{- fail "regclient.lastUpdated must not be the legacy hard-coded value 20200729125958 (it forces every client update). Pass a current yyyyMMddHHmmss date." -}}
+{{- else -}}
+  {{- /* Reject calendar-invalid values (e.g. month 13, 29 Feb on non-leap years); client Calendar is lenient. */ -}}
+  {{- $_ := mustToDate "20060102150405" $lastUpdated -}}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ template "common.names.fullname" . }}
+  name: {{ $cmName }}
   namespace: {{ .Release.Namespace }}
   labels: {{- include "common.labels.standard" . | nindent 4 }}
     {{- if .Values.commonLabels }}
@@ -20,7 +56,7 @@ data:
         <versions>
            <version>{{ .Values.regclient.version }}</version>
         </versions>
-      <lastUpdated>20200729125958</lastUpdated>
+      <lastUpdated>{{ $lastUpdated }}</lastUpdated>
       </versioning>
     </metadata>
 
