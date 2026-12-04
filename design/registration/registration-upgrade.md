@@ -34,7 +34,7 @@ Switching from JRE 11 to JRE 21 requires changing run.bat to point to a new JRE 
 ### Rolling back the 1.2.0.x → 1.3.0 (Java 21) upgrade
 
 `rollback.exe` is in the installation folder from the moment the launcher prepares the migration until the
-first successful start of 1.3.0, when step 6 removes it. The `jre11/` backup it restores from is removed on a later start, once the 1.3.0 client has started successfully. It is run automatically when `migration.exe` fails.
+first normal startup of 1.3.0, when step 6 removes it before the login screen loads. The `jre11/` backup it restores from is removed on a later start, once the 1.3.0 client has reached its login screen. It is run automatically when `migration.exe` fails before the JRE swap completes; after the swap, `migration.exe` does not roll back and asks the operator to restart instead.
 An operator can also run it by hand, for example after *"JRE migration complete"* and before starting
 the application.
 
