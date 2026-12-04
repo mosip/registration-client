@@ -29,7 +29,8 @@ function get_values_version() {
 # Validates a yyyyMMddHHmmss timestamp without GNU/BSD-specific date flags.
 function is_valid_last_updated() {
   local v=$1
-  [[ "$v" =~ ^[0-9]{14}$ ]] || return 1
+  # Also reject the legacy hard-coded chart value so the prompt can retry before Helm fails.
+  [[ "$v" =~ ^[0-9]{14}$ && "$v" != "$LEGACY_LAST_UPDATED" ]] || return 1
   local y=$((10#${v:0:4})) m=$((10#${v:4:2})) d=$((10#${v:6:2}))
   local H=$((10#${v:8:2})) M=$((10#${v:10:2})) S=$((10#${v:12:2}))
   (( y >= 1970 && m >= 1 && m <= 12 && d >= 1 && H <= 23 && M <= 59 && S <= 59 )) || return 1
@@ -78,7 +79,7 @@ function prompt_last_updated() {
     if is_valid_last_updated "$LAST_UPDATED"; then
       return 0
     fi
-    echo "Invalid value. Expected a valid date in yyyyMMddHHmmss format (14 digits). Attempt $attempt/$max_attempts."
+    echo "Invalid value. Expected a valid date in yyyyMMddHHmmss format (14 digits), not the legacy 20200729125958. Attempt $attempt/$max_attempts."
   done
   echo "ERROR: too many invalid lastUpdated attempts; EXITING."
   exit 1
