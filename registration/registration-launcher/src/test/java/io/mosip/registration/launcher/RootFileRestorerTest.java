@@ -100,7 +100,36 @@ public class RootFileRestorerTest {
                 "http://localhost:1/unreachable/", 1000, 1000, alerts::add);
 
         assertEquals(Collections.singletonList("run.bat is missing. Restoring from server..."), alerts);
-        assertArrayEquals(GOOD, read(new File(root, ".TEMP.restore/run.bat")));
+        assertArrayEquals("a missing run.bat is placed at once, so the operator can restart",
+                GOOD, read(new File(root, "run.bat")));
+        assertFalse(new File(root, ".TEMP.restore/run.bat").exists());
+    }
+
+    @Test
+    public void missingRunBatIsDownloadedVerifiedAndPlacedImmediately() throws IOException {
+        File root = folder.getRoot();
+        Manifest manifest = manifestWithRunBat();
+        String base = serve("/v/lib/run.bat", GOOD);
+
+        RootFileRestorer.stage(root, manifest, Collections.singletonList("run.bat"), base, 5000, 5000, null);
+
+        assertArrayEquals(GOOD, read(new File(root, "run.bat")));
+        assertFalse(new File(root, ".TEMP.restore/run.bat").exists());
+        assertTrue(RootFileRestorer.findFailing(root, manifest).isEmpty());
+    }
+
+    @Test
+    public void missingRunBatWhoseDownloadFailsItsHashIsNotPlaced() throws IOException {
+        File root = folder.getRoot();
+        String base = serve("/v/lib/run.bat", TAMPERED);
+        try {
+            RootFileRestorer.stage(root, manifestWithRunBat(), Collections.singletonList("run.bat"), base,
+                    5000, 5000, null);
+            fail("expected the restore to be rejected");
+        } catch (IOException expected) {
+            assertFalse(new File(root, "run.bat").exists());
+            assertFalse(new File(root, ".TEMP.restore/run.bat").exists());
+        }
     }
 
     @Test

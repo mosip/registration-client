@@ -55,4 +55,9 @@ public final class MigrationArtifacts {
     public static final String FILE_MIGRATION_EXE = "migration.exe";
     public static final String FILE_ROLLBACK_EXE = "rollback.exe";
     public static final String FILE_LAUNCHER = "_launcher.jar";
+    /**
+     * Written by the client ({@code StartupVerifiedMarker}) once its login screen has loaded; holds the
+     * version it started on. Gates the removal of {@link #DIR_JRE11_BACKUP}.
+     */
+    public static final String FILE_STARTUP_VERIFIED = ".startup-verified";
 }

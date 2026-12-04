@@ -138,7 +138,8 @@ public class Initialization {
                     NormalStartup.Launch launch = NormalStartup.prepare();
                     // Case A for root files (AC11): before cleanup, which removes .TEMP.restore/.
                     restoreRootFiles(evaluation.verifiedRootManifest());
-                    MigrationCleaner.cleanup(APP_ROOT, new File(System.getProperty("java.home")), jreMajor);
+                    MigrationCleaner.cleanup(APP_ROOT, new File(System.getProperty("java.home")), jreMajor,
+                            ManifestVerifier.getVersion(evaluation.verifiedRootManifest()));
                     launch.start(args);
                 } catch (ReflectiveOperationException | LinkageError e) {
                     LOGGER.error("Failed to launch ClientApplication", e);

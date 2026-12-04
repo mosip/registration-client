@@ -24,9 +24,11 @@ import static io.mosip.registration.launcher.MigrationArtifacts.FILE_RUN_BAT;
 
 /**
  * Case A for the files in the application root (#807 AC11): on a normal startup, each root file listed
- * in the signature-verified {@code ./MANIFEST.MF} is checked against its hash. A missing or failing file
- * is re-downloaded, verified and staged in {@code .TEMP.restore/}; the operator is asked to restart, and
- * the launcher places it in the application root on that restart ({@link #applyPending}).
+ * in the signature-verified {@code ./MANIFEST.MF} is checked against its hash. A failing file is
+ * re-downloaded, verified and staged in {@code .TEMP.restore/}; the operator is asked to restart, and the
+ * launcher places it in the application root on that restart ({@link #applyPending}). It is staged rather
+ * than replaced at once because the failing {@code run.bat} may be the script that started this launch. A
+ * missing file is placed in the application root straight away, so {@code run.bat} is there to restart with.
  * <p>
  * Only {@code run.bat} lives in the application root: {@code logback.xml} and the jars are in
  * {@code lib/} and are covered by {@code lib/MANIFEST.MF} (checked by {@code ClientPreLoader}), and the
@@ -127,6 +129,16 @@ public final class RootFileRestorer {
             if (!ManifestVerifier.fileMatches(verifiedRootManifest, name, downloaded)) {
                 Files.deleteIfExists(staged.toPath());
                 throw new IOException("Restored " + name + " still fails its root-manifest hash");
+            }
+            File target = new File(root, name);
+            if (!target.exists()) {
+                // Nothing to protect: a missing file is not the script that started this launch, so place it
+                // now. Staging it would leave the operator without run.bat, the only way to start again and
+                // reach applyPending.
+                Files.copy(downloaded.toPath(), target.toPath());
+                Files.deleteIfExists(staged.toPath());
+                LOGGER.info("Restored missing {} into the application root", name);
+                continue;
             }
             if (!downloaded.equals(staged)) {
                 Files.copy(downloaded.toPath(), staged.toPath(), StandardCopyOption.REPLACE_EXISTING);

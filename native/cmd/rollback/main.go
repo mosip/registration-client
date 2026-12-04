@@ -31,8 +31,14 @@ import (
 )
 
 const (
-	dialogTitle    = "Registration Client - Rollback"
-	successMessage = "Rollback complete. Application restored to previous state. Please start using run.bat."
+	dialogTitle = "Registration Client - Rollback"
+
+	// notRestoredMessage is shown when jre/ is still Java 21 and there is no
+	// jre11/ backup: the previous version cannot run there, so it was not
+	// restored and the upgraded version stays in place.
+	notRestoredMessage = "Rollback could not restore the previous version: the Java 21 runtime is " +
+		"still in place and no Java 11 backup was found. The upgraded version remains installed.\n\n" +
+		"Start the application using run.bat."
 
 	// restoredMessage is shown when the previous application version is back.
 	// The previous version offers the update from its next start, or at once via
@@ -84,8 +90,9 @@ func run() int {
 	}
 	if result.PreviousVersion == "" {
 		// Still on Java 21 (no jre11/ to restore): the upgrade stays in place.
-		log.Printf("rollback completed successfully")
-		ui.ShowInfo(dialogTitle, successMessage)
+		// Say so instead of claiming the previous state is back.
+		log.Printf("rollback finished without restoring the previous version: jre/ is Java 21 and there is no jre11/ backup")
+		ui.ShowInfo(dialogTitle, notRestoredMessage)
 		return 0
 	}
 

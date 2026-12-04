@@ -70,8 +70,12 @@ func run() int {
 		// Design step 4a: auto-invoke rollback.exe on failure, EXCEPT once the
 		// JRE swap has already completed (jre/ is a valid Java 21). A late-stage
 		// failure after the swap (lib/ reset or run.bat copy) must NOT roll back
-		// — that would downgrade a good swap; the idempotent migration.exe is
-		// simply re-run on the next launch to retry the failed tail steps.
+		// — that would downgrade a good swap. migration.exe is not run again:
+		// on the next start the launcher is on Java 21, run.bat copies the
+		// staged .TEMP/ into lib/ (left-over previous-version jars are removed
+		// by ClientPreLoader as unrecognised files), and the launcher's normal
+		// startup restores run.bat from the root manifest. If nothing was
+		// staged, the launcher downloads the lib instead (design step 5).
 		if !upgrade.ShouldRollback(base) {
 			log.Printf("skipping rollback: JRE swap intact, migration is re-runnable")
 			ui.ShowError(dialogTitle,

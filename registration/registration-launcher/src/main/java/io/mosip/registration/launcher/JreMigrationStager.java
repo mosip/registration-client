@@ -247,6 +247,10 @@ public final class JreMigrationStager {
             copy(runBat, runBatBackup);
         }
 
+        // A successful-start marker from an earlier attempt must not let step 6 delete the jre11/ backup
+        // this migration is about to create before the migrated client has started.
+        Files.deleteIfExists(new File(root, MigrationArtifacts.FILE_STARTUP_VERIFIED).toPath());
+
         // 8. last gate before the point of no return: everything migration.exe will consume from
         //    .artifacts/ after the swap must actually be there. Verified already (step 2) if present;
         //    this closes the "absent artifacts are skipped" hole in that check.

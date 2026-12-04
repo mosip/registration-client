@@ -121,7 +121,10 @@ public class ClientPreLoader extends Preloader {
                     for (String file : clientSetupValidator.getRestoredFiles()) {
                         textArea.appendText(file + " integrity check failed. Restored from server.\n");
                     }
-                    throw new RegBaseCheckedException("","Integrity restored. Please exit & restart the application manually.");
+                    // Some files may have been restored while others could not be: do not claim a full repair.
+                    throw new RegBaseCheckedException("", clientSetupValidator.isValidationFailed()
+                            ? "Some files could not be restored from the server. Please exit & restart the application to retry."
+                            : "Integrity restored. Please exit & restart the application manually.");
                 }
                 if(clientSetupValidator.isUnknown_jars_found()) {
                     restartRequired = true;

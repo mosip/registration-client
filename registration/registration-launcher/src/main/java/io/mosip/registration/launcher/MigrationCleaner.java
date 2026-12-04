@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import static io.mosip.registration.launcher.MigrationArtifacts.DIR_JRE21_TEMP_P
 import static io.mosip.registration.launcher.MigrationArtifacts.DIR_TEMP_RESTORE;
 import static io.mosip.registration.launcher.MigrationArtifacts.FILE_MIGRATION_EXE;
 import static io.mosip.registration.launcher.MigrationArtifacts.FILE_ROLLBACK_EXE;
+import static io.mosip.registration.launcher.MigrationArtifacts.FILE_STARTUP_VERIFIED;
 import static io.mosip.registration.launcher.MigrationArtifacts.FILE_RUN_BAT_BACKUP;
 
 /**
@@ -51,31 +53,64 @@ public final class MigrationCleaner {
     }
 
     /**
-     * Step 6 cleanup on a normal startup: removes the migration artifacts and, once the client is
-     * running on the migrated Java 21 runtime, the {@code jre11/} backup.
+     * Step 6 cleanup on a normal startup: removes the migration artifacts and, once the migrated client
+     * has started successfully, the {@code jre11/} backup.
      * <p>
-     * {@code jre11/} is read only by {@code rollback.exe}, which this same cleanup deletes, so after the
-     * first normal start nothing can use it and it would stay behind as ~190MB on every upgraded
-     * machine. It is removed only when this JVM is Java 21+ and was started from {@code <baseDir>/jre},
-     * i.e. the migrated runtime demonstrably works. On any other runtime (still Java 11, or launched from
-     * a different Java) the backup is kept, because a rollback may still need it.
+     * {@code jre11/} is read only by {@code rollback.exe}, which this same cleanup deletes, so it would
+     * otherwise stay behind as ~190MB on every upgraded machine. It is removed only when all of these hold:
+     * <ul>
+     *   <li>this JVM is Java 21+ and was started from {@code <baseDir>/jre}, so the migrated runtime runs;</li>
+     *   <li>{@code .startup-verified} names {@code installedVersion}: the client wrote it after its login
+     *       screen loaded on this version, so the migrated application has started at least once. Starting
+     *       the launcher alone does not prove that, because integrity validation and the Spring context run
+     *       after this cleanup. A marker from an earlier version does not count.</li>
+     * </ul>
+     * Otherwise the backup is kept, and a later start removes it once the client has started successfully.
      *
-     * @param baseDir  the application root
-     * @param javaHome the running JVM's {@code java.home}
-     * @param jreMajor the running JVM's major version
+     * @param baseDir          the application root
+     * @param javaHome         the running JVM's {@code java.home}
+     * @param jreMajor         the running JVM's major version
+     * @param installedVersion the version of the signature-verified {@code ./MANIFEST.MF}
      * @return the names of artifacts that were present and successfully removed
      */
-    public static List<String> cleanup(File baseDir, File javaHome, int jreMajor) {
+    public static List<String> cleanup(File baseDir, File javaHome, int jreMajor, String installedVersion) {
         List<String> removed = cleanup(baseDir);
         File backup = new File(baseDir, DIR_JRE11_BACKUP);
-        if (backup.exists() && runsOnMigratedJre(baseDir, javaHome, jreMajor)) {
-            if (deleteRecursively(backup)) {
-                removed.add(DIR_JRE11_BACKUP);
-                LOGGER.info("Removed the {} backup - the client runs on the migrated Java {} runtime",
-                        DIR_JRE11_BACKUP, jreMajor);
-            }
+        if (!backup.exists()) {
+            return removed;
+        }
+        if (!runsOnMigratedJre(baseDir, javaHome, jreMajor)) {
+            return removed;
+        }
+        if (!startupVerified(baseDir, installedVersion)) {
+            LOGGER.info("Keeping {} until the client has started successfully on version {}",
+                    DIR_JRE11_BACKUP, installedVersion);
+            return removed;
+        }
+        if (deleteRecursively(backup)) {
+            removed.add(DIR_JRE11_BACKUP);
+            LOGGER.info("Removed the {} backup - version {} has started successfully on Java {}",
+                    DIR_JRE11_BACKUP, installedVersion, jreMajor);
         }
         return removed;
+    }
+
+    /** True when {@code .startup-verified} exists and names {@code installedVersion}. */
+    static boolean startupVerified(File baseDir, String installedVersion) {
+        if (installedVersion == null || installedVersion.trim().isEmpty()) {
+            return false;
+        }
+        File marker = new File(baseDir, FILE_STARTUP_VERIFIED);
+        if (!marker.isFile()) {
+            return false;
+        }
+        try {
+            String recorded = new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8).trim();
+            return recorded.equals(installedVersion.trim());
+        } catch (IOException e) {
+            LOGGER.warn("Could not read {} - keeping {}", marker, DIR_JRE11_BACKUP, e);
+            return false;
+        }
     }
 
     /** True when the JVM is Java 21+ and its home is {@code <baseDir>/jre}. */
