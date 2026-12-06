@@ -64,6 +64,15 @@ public class RootFileRestorerTest {
     }
 
     @Test
+    public void describeSaysWhetherTheFileIsCorruptOrMissing() throws IOException {
+        File root = folder.getRoot();
+        assertEquals("run.bat is missing", RootFileRestorer.describe(root, Collections.singletonList("run.bat")));
+        write(new File(root, "run.bat"), TAMPERED);
+        assertEquals("run.bat is corrupt (integrity check failed)",
+                RootFileRestorer.describe(root, Collections.singletonList("run.bat")));
+    }
+
+    @Test
     public void runBatNotInManifestIsNotChecked() throws IOException {
         File root = folder.getRoot();
         write(new File(root, "run.bat"), TAMPERED);

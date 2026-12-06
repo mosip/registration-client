@@ -43,3 +43,25 @@ func TestDetectMajor_MissingReleaseFile(t *testing.T) {
 		t.Errorf("DetectMajor with no release file = %d, want 0", got)
 	}
 }
+
+// jre21.zip holds the runtime under a top-level jre/, so after the swap it is
+// at jre/jre/ until run.bat flattens it; DetectMajor must still read it.
+func TestDetectMajor_NestedRuntimeAwaitingFlatten(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "jre"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "jre", "release"), []byte("JAVA_VERSION=\"21.0.3\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectMajor(dir); got != 21 {
+		t.Errorf("DetectMajor(nested) = %d, want 21", got)
+	}
+	// A top-level release file wins over a nested one.
+	if err := os.WriteFile(filepath.Join(dir, "release"), []byte("JAVA_VERSION=\"17.0.9\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectMajor(dir); got != 17 {
+		t.Errorf("DetectMajor(top-level + nested) = %d, want 17", got)
+	}
+}

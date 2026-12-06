@@ -19,13 +19,17 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/mosip/registration-client/native/internal/appenv"
+	"github.com/mosip/registration-client/native/internal/procwait"
 	"github.com/mosip/registration-client/native/internal/ui"
 	"github.com/mosip/registration-client/native/internal/upgrade"
 )
@@ -33,11 +37,15 @@ import (
 const (
 	dialogTitle = "Registration Client - Rollback"
 
-	// notRestoredMessage is shown when jre/ is still Java 21 and there is no
+	// launcherExitTimeout bounds the wait for the _launcher.jar JVM that started
+	// this rollback (on an unidentifiable JRE) to exit; same bound as migration.exe.
+	launcherExitTimeout = 60 * time.Second
+
+	// notRestoredMessage is shown when jre/ is still Java 21 or later and there is no
 	// jre11/ backup: the previous version cannot run there, so it was not
 	// restored and the upgraded version stays in place.
 	notRestoredMessage = "Rollback could not restore the previous version: the Java 21 runtime is " +
-		"still in place and no Java 11 backup was found. The upgraded version remains installed.\n\n" +
+		"still in place and no usable Java 11 backup (jre11) was found. The upgraded version remains installed.\n\n" +
 		"Start the application using run.bat."
 
 	// restoredMessage is shown when the previous application version is back.
@@ -47,6 +55,21 @@ const (
 		"Start the application using run.bat.\n\n" +
 		"The update will be offered again from the next start, or right away through " +
 		"Check Updates on the home screen after login."
+
+	// alreadyStartedMessage is shown when .startup-verified exists: the upgraded
+	// client has started and may have recorded data, so rollback changes nothing.
+	alreadyStartedMessage = "Rollback is not available: version %s of the Registration Client has already " +
+		"started successfully on this computer, and rolling back now could lose the data recorded since " +
+		"the upgrade. Nothing was changed.\n\n" +
+		"If the application cannot start, contact support or reinstall the Registration Client."
+
+	// jreUnusableMessage is shown when jre/ is missing, unreadable or a version
+	// other than 11 or 21+ and there is no jre11/ backup: the previous version
+	// cannot run on it, so nothing in lib/ or db/ was changed.
+	jreUnusableMessage = "Rollback could not restore the previous version: the Java runtime in the jre " +
+		"folder is missing or damaged (%s), and no usable Java 11 backup (jre11) was found. The application " +
+		"files and the database were not changed.\n\n" +
+		"Please reinstall the Registration Client, or contact support."
 
 	backupMissingMessage = "Rollback complete: the previous Java runtime has been restored, but the backup " +
 		"of the previous application version was not found, so it could not be restored.\n\n" +
@@ -72,7 +95,27 @@ func run() int {
 	}
 	log.Printf("rollback started, base=%s", base)
 
+	// When _launcher.jar starts the rollback (the JRE in the app root cannot be
+	// identified) it passes its PID and exits; until that JVM has fully
+	// terminated Windows keeps jre/ and lib/_launcher.jar locked. Wait for it;
+	// on a timeout carry on, and a still-locked file fails the rollback with its
+	// usual "retry" dialog. Started by hand or by migration.exe there is no flag.
+	if pid, ok := procwait.ParseWaitPID(os.Args[1:]); ok {
+		log.Printf("waiting for the launcher JVM (pid %d) to exit", pid)
+		if err := procwait.WaitForExit(pid, launcherExitTimeout); err != nil {
+			log.Printf("could not confirm the launcher exited: %v - continuing", err)
+		} else {
+			log.Printf("launcher JVM has exited")
+		}
+	}
+
 	result, err := upgrade.Rollback(base)
+	if errors.Is(err, upgrade.ErrAlreadyStarted) {
+		version, _ := upgrade.StartedVersion(base)
+		log.Printf("rollback refused, nothing changed: %v", err)
+		ui.ShowInfo(dialogTitle, fmt.Sprintf(alreadyStartedMessage, version))
+		return 1
+	}
 	if err != nil {
 		log.Printf("rollback FAILED: %v", err)
 		ui.ShowError(dialogTitle,
@@ -80,6 +123,15 @@ func run() int {
 		return 1
 	}
 
+	if result.JreUnusable {
+		detected := "version could not be read"
+		if result.DetectedJre > 0 {
+			detected = fmt.Sprintf("Java %d", result.DetectedJre)
+		}
+		log.Printf("rollback finished without restoring the previous version: jre/ is not usable (%s) and there is no jre11/ backup", detected)
+		ui.ShowError(dialogTitle, fmt.Sprintf(jreUnusableMessage, detected))
+		return 1
+	}
 	if result.BackupMissing {
 		// The JRE is back on Java 11, but the previous application's jars could
 		// not be found, so the next start re-runs the upgrade. Say so instead of
@@ -96,7 +148,8 @@ func run() int {
 		return 0
 	}
 
-	log.Printf("rollback completed successfully - version %s restored", result.PreviousVersion)
+	log.Printf("rollback completed successfully - version %s restored (database restored: %t)",
+		result.PreviousVersion, result.DatabaseRestored)
 	ui.ShowInfo(dialogTitle, restoredMessage)
 	// The previous version never had migration.exe or rollback.exe; remove them
 	// now the operator has closed the dialog. Best-effort: "Update now" copies

@@ -97,6 +97,58 @@ public class ManifestCreatorTest extends ManifestCreator {
     }
 
     @Test
+    public void javaVersionOption_isWrittenToTheListModeManifest() throws Exception {
+        listModeTempDir = Files.createTempDirectory("manifest-java-version").toFile();
+        File runBat = new File(listModeTempDir, "run.bat");
+        Files.write(runBat.toPath(), "run-bytes".getBytes(StandardCharsets.UTF_8));
+
+        main(new String[]{"--java-version", "21.0.3", "--list", "1.3.0", listModeTempDir.getPath(), runBat.getPath()});
+
+        Manifest manifest;
+        try (FileInputStream in = new FileInputStream(new File(listModeTempDir, MANIFEST_FILE_NAME))) {
+            manifest = new Manifest(in);
+        }
+        Assert.assertEquals("1.3.0", manifest.getMainAttributes().getValue(Attributes.Name.MANIFEST_VERSION));
+        Assert.assertEquals("21.0.3", manifest.getMainAttributes().getValue(JAVA_VERSION));
+        Assert.assertEquals(1, manifest.getEntries().size());
+    }
+
+    @Test
+    public void javaVersionOption_isWrittenToTheFolderModeManifest() throws Exception {
+        listModeTempDir = Files.createTempDirectory("manifest-java-version-folder").toFile();
+        Files.write(new File(listModeTempDir, "a.jar").toPath(), "a".getBytes(StandardCharsets.UTF_8));
+        File targetDir = Files.createTempDirectory("lib-manifest-target").toFile();
+        File target = new File(targetDir, MANIFEST_FILE_NAME);
+        try {
+            main(new String[]{"--java-version", "21.0.3", "1.3.0", listModeTempDir.getPath(), targetDir.getPath()});
+            Manifest manifest;
+            try (FileInputStream in = new FileInputStream(target)) {
+                manifest = new Manifest(in);
+            }
+            Assert.assertEquals("21.0.3", manifest.getMainAttributes().getValue(JAVA_VERSION));
+            Assert.assertTrue(manifest.getEntries().containsKey("a.jar"));
+        } finally {
+            Files.deleteIfExists(target.toPath());
+            Files.deleteIfExists(targetDir.toPath());
+        }
+    }
+
+    @Test
+    public void withoutJavaVersionOption_noJavaVersionAttribute() throws Exception {
+        listModeTempDir = Files.createTempDirectory("manifest-no-java-version").toFile();
+        File runBat = new File(listModeTempDir, "run.bat");
+        Files.write(runBat.toPath(), "run-bytes".getBytes(StandardCharsets.UTF_8));
+
+        main(new String[]{"--list", "1.3.0", listModeTempDir.getPath(), runBat.getPath()});
+
+        Manifest manifest;
+        try (FileInputStream in = new FileInputStream(new File(listModeTempDir, MANIFEST_FILE_NAME))) {
+            manifest = new Manifest(in);
+        }
+        Assert.assertNull(manifest.getMainAttributes().getValue(JAVA_VERSION));
+    }
+
+    @Test
     public void listMode_missingFile_skipsMissing() throws Exception {
         listModeTempDir = Files.createTempDirectory("manifest-list-mode-missing").toFile();
         File present = new File(listModeTempDir, "run.bat");

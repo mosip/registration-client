@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/mosip/registration-client/native/internal/fsops"
+	"github.com/mosip/registration-client/native/internal/jre"
 )
 
 // Helpers rollback.exe uses to put the PREVIOUS (pre-1.3.0, Java 11) application
@@ -31,8 +32,9 @@ import (
 //
 // The only surviving copy of the old jars is the backup the old updater wrote
 // before it downloaded anything: <mosip.reg.rollback.path>/<version>_<timestamp>/
-// with lib/ and MANIFEST.MF (and db/, bin/, which rollback does not need: the
-// 1.3.0 application has not run yet, so the database is untouched).
+// with lib/, db/ and MANIFEST.MF (and bin/, which rollback does not need).
+// Rollback restores db/ with lib/ so the two match; it runs only while the
+// upgraded client has not started (see refuseIfStarted).
 
 const (
 	// defaultBackupDir is the value configure.sh writes for mosip.reg.rollback.path.
@@ -40,9 +42,13 @@ const (
 	rollbackPathKey    = "mosip.reg.rollback.path"
 	appPropertiesFile  = "mosip-application.properties"
 	manifestVersionKey = "Manifest-Version"
+	// javaVersionKey is the main attribute naming the runtime a build ships
+	// (ManifestCreator.JAVA_VERSION, 1.3.0+). Absent before 1.3.0: Java 11.
+	javaVersionKey     = "Java-Version"
 	launcherJar        = "_launcher.jar"
 	unknownJarsFile    = ".UNKNOWN_JARS"
-	libStagingSuffix   = ".rollback"
+	dbDir              = "db"
+	restoreStageSuffix = ".rollback"
 )
 
 // legacyRunBat is the run.bat the pre-1.3.0 (Java 11) releases ship — the one
@@ -78,6 +84,7 @@ type previousBackup struct {
 	version  string // Manifest-Version of its MANIFEST.MF
 	lib      string // <dir>/lib
 	manifest string // <dir>/MANIFEST.MF
+	db       string // <dir>/db (may be absent in a hand-made backup)
 }
 
 // backupRoot resolves the folder the old updater writes its backups into:
@@ -129,6 +136,7 @@ func findPreviousBackup(base string) (*previousBackup, error) {
 			dir:      dir,
 			lib:      filepath.Join(dir, "lib"),
 			manifest: filepath.Join(dir, "MANIFEST.MF"),
+			db:       filepath.Join(dir, dbDir),
 		}
 		version, ok := manifestVersion(b.manifest)
 		if !ok {
@@ -136,6 +144,13 @@ func findPreviousBackup(base string) (*previousBackup, error) {
 			continue
 		}
 		b.version = version
+		// A backup that declares its runtime must declare Java 11: anything else
+		// (a 1.3.0+ backup) cannot run on the Java 11 JRE being restored.
+		if major, declared := manifestJavaMajor(b.manifest); declared && major != java11 {
+			log.Printf("ignoring backup %s (version %s): it declares %s %d, not %d", dir, version,
+				javaVersionKey, major, java11)
+			continue
+		}
 		if fsops.Exists(filepath.Join(b.lib, launcherJar)) {
 			log.Printf("ignoring backup %s (version %s): it is a 1.3.0+ layout (has %s)", dir, version, launcherJar)
 			continue
@@ -168,20 +183,21 @@ func findPreviousBackup(base string) (*previousBackup, error) {
 	return &b, nil
 }
 
-// restoreLib replaces lib/ with a copy of the backup's lib/. The copy is built
-// in a staging sibling and swapped in only once complete, so a failure part-way
-// through never leaves lib/ half-written. A re-run discards a stale staging
-// folder and starts again.
-func restoreLib(backupLib, lib string) error {
-	staging := lib + libStagingSuffix
+// restoreDir replaces target (lib/ or db/) with a copy of the backup's folder.
+// The copy is built in a staging sibling (<target>.rollback) and swapped in only
+// once complete, so a failure part-way through never leaves target half-written.
+// A re-run discards a stale staging folder and starts again.
+func restoreDir(backupDir, target string) error {
+	name := filepath.Base(target)
+	staging := target + restoreStageSuffix
 	if err := fsops.RemoveAll(staging); err != nil {
 		return fmt.Errorf("clear stale %s: %w", filepath.Base(staging), err)
 	}
-	if err := copyDir(backupLib, staging); err != nil {
-		return fmt.Errorf("copy backup lib/: %w", err)
+	if err := copyDir(backupDir, staging); err != nil {
+		return fmt.Errorf("copy backup %s/: %w", name, err)
 	}
-	if err := fsops.MoveDir(staging, lib); err != nil {
-		return fmt.Errorf("swap restored lib/ into place: %w", err)
+	if err := fsops.MoveDir(staging, target); err != nil {
+		return fmt.Errorf("swap restored %s/ into place: %w", name, err)
 	}
 	return nil
 }
@@ -241,6 +257,23 @@ func hasJar(dir string) bool {
 // manifestVersion reads the Manifest-Version from a JAR-style manifest's main
 // section (the lines before the first blank line).
 func manifestVersion(path string) (string, bool) {
+	return manifestMainAttribute(path, manifestVersionKey)
+}
+
+// manifestJavaMajor returns the major version named by the Java-Version main
+// attribute of the manifest at path, and whether the attribute is present.
+// A present but unparseable value yields (0, true).
+func manifestJavaMajor(path string) (int, bool) {
+	value, ok := manifestMainAttribute(path, javaVersionKey)
+	if !ok {
+		return 0, false
+	}
+	return jre.ParseMajor(value), true
+}
+
+// manifestMainAttribute returns the value of a main-section attribute of the
+// manifest at path, and whether it is present and non-empty.
+func manifestMainAttribute(path, key string) (string, bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", false
@@ -257,7 +290,7 @@ func manifestVersion(path string) (string, bool) {
 		if strings.TrimSpace(line) == "" {
 			break
 		}
-		if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) == manifestVersionKey {
+		if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) == key {
 			if v = strings.TrimSpace(v); v != "" {
 				return v, true
 			}

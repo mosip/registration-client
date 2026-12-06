@@ -16,8 +16,23 @@ import (
 
 // DetectMajor reads <jreDir>/release and returns the Java feature version
 // (e.g. 11, 21), or 0 if it cannot be determined.
+//
+// When <jreDir>/release is missing it reads <jreDir>/jre/release instead.
+// jre21.zip holds the runtime under a top-level jre/ folder (configure.sh zips
+// the "jre" folder itself), so after the JRE swap the runtime sits at
+// jre/jre/ until run.bat flattens it ("if exist jre\jre ...") on the next
+// start. That layout is a complete runtime, not a missing one.
 func DetectMajor(jreDir string) int {
-	f, err := os.Open(filepath.Join(jreDir, "release"))
+	if major := readMajor(filepath.Join(jreDir, "release")); major != 0 {
+		return major
+	}
+	return readMajor(filepath.Join(jreDir, "jre", "release"))
+}
+
+// readMajor parses JAVA_VERSION from a JDK/JRE release file; 0 when the file
+// is missing or has no parseable JAVA_VERSION.
+func readMajor(releaseFile string) int {
+	f, err := os.Open(releaseFile)
 	if err != nil {
 		return 0
 	}
@@ -39,6 +54,12 @@ func DetectMajor(jreDir string) int {
 
 // parseMajor maps a java.version string to its feature number:
 // "11.0.20" -> 11, "21" -> 21, "1.8.0_392" -> 8.
+// ParseMajor returns the major version of a Java version string such as
+// "21.0.3", "11.0.20+8" or "1.8.0_292"; 0 when it cannot be parsed.
+func ParseMajor(version string) int {
+	return parseMajor(version)
+}
+
 func parseMajor(version string) int {
 	version = strings.TrimSpace(version)
 	if strings.HasPrefix(version, "1.") {

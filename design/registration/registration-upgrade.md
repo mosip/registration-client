@@ -45,12 +45,22 @@ What rollback restores:
 | `jre/` (Java 11) | `jre11/` |
 | `run.bat` | `run.bat_jre11`. If that backup is missing, the restored JRE is not Java 21, and `run.bat` is absent or the Java 21 script, the standard pre-1.3.0 `run.bat` is written; otherwise `run.bat` is left unchanged |
 | `lib/` (the 1.2.0.x jars) | `BackUp/<version>_<date>/lib`, the backup taken by "Update now" |
+| `db/` (the 1.2.0.x database) | `BackUp/<version>_<date>/db`, taken together with `lib/`, so the database matches the restored application. Left as it is if the backup has no `db/` |
 | `./MANIFEST.MF` | `BackUp/<version>_<date>/MANIFEST.MF` |
 
 It also removes `.artifacts/`, the contents of `.TEMP/`, `jre21_temp/`, `.UNKNOWN_JARS` and the 1.3.0
 `MANIFEST.MF.sig`. About a second after the dialog is closed, `migration.exe` and `rollback.exe` are deleted too,
 so the installation folder matches 1.2.0.x again apart from the log files (`launcher.log`, `migration.log`,
-`rollback.log`), which are kept for support. The database is not changed.
+`rollback.log`), which are kept for support.
+
+**Rollback is available only until the upgraded client has started.** Once the 1.3.0 client has reached its
+login screen it writes `.startup-verified`, and from then on `rollback.exe` (and `migration.exe`) refuse to run
+and change nothing: the client may have recorded registrations and synced data that a rollback would lose, and
+the 1.3.0 database changes would not match the 1.2.0.x application. The dialog is *"Rollback is not available:
+version N of the Registration Client has already started successfully on this computer, and rolling back now
+could lose the data recorded since the upgrade. Nothing was changed. If the application cannot start, contact
+support or reinstall the Registration Client."* The launcher deletes `.startup-verified` whenever it stages a
+Java 11 → 21 migration, so a marker from an earlier install never blocks a rollback that is needed.
 
 After the dialog *"Rollback complete. The previous version has been restored. Start the application using
 run.bat. The update will be offered again from the next start, or right away through Check Updates on the home
@@ -118,7 +128,7 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
    - **Compare version in `./MANIFEST.MF` vs `lib/MANIFEST.MF`:**
      - If versions match → verify the `lib/MANIFEST.MF` signature the same way (missing `.sig` → downloaded once, Case C; invalid → *"Security alert: lib/MANIFEST.MF signature invalid. Startup aborted."*, Case B), then proceed to normal startup (step 6).
      - If `lib/MANIFEST.MF` is present but unreadable → *"The client installation appears corrupt (lib/MANIFEST.MF). Please repair or reinstall the Registration Client."*, exit JVM.
-     - If versions differ → determine migration path based on current JRE version (detected via `System.getProperty("java.version")`; since `run.bat` hardcodes `jre\bin\javaw`, this always reflects the JRE in the app root): Java 11 → step 3, Java 21 or later → step 5, any other version → *"Unsupported Java runtime (version N). Please reinstall the Registration Client."*, exit JVM.
+     - If versions differ → determine migration path based on current JRE version (detected via `System.getProperty("java.version")`; since `run.bat` hardcodes `jre\bin\javaw`, this always reflects the JRE in the app root): Java 11 → step 3, Java 21 or later → step 5. Any other version, or a `java.version` that cannot be read, means the JRE in the app root cannot be identified → *"Critical error detected. Attempting recovery..."*: before the upgraded client has started (no `.startup-verified`) `_launcher.jar` starts `rollback.exe`; after it has started, it starts `migration.exe --repair-jre` (see Scenario 3 and [JRE repair](#jre-repair-after-the-upgraded-client-has-started)).
 
 3. **If versions differ and JRE is 11 (JRE migration path):**
    - Ensure migration artifacts are in `.artifacts/`:
@@ -135,7 +145,11 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
 
 4. **`migration.exe` (running as a separate process — idempotent, resumable):**
    - Waits for the launcher JVM to exit (up to 60 seconds) so `jre/` is no longer locked.
-   - If JRE is not already Java 21 and `jre11/` backup does not exist → backup `jre/` → `jre11/`.
+   - **Guards, checked before anything is changed:**
+     - If `.startup-verified` exists, the migrated client has already started, so there is nothing to migrate. Running again would only empty `lib/`. → *"The Registration Client has already been migrated to Java 21, and version N has started successfully on this computer. Nothing was changed. Start the application using run.bat."* (exit 0, no rollback).
+     - If a file it copies from `.artifacts/` is missing (`_launcher.jar`, `run.bat`, and `jre21.zip` when the JRE still has to be extracted) → fail without changing anything. On Java 21 or later the dialog is *"Migration could not start: … Nothing was changed. Start the application using run.bat."*; on an older JRE the failure is handled as below (rollback). Before this check, a run with no `.artifacts/` emptied `lib/` and could not put `_launcher.jar` back, leaving a client that could not start.
+   - Every "old JRE" decision means *older than Java 21* (an unreadable version counts as old), so a later JRE (Java 22+) from a future update is never backed up as `jre11/` or rolled back.
+   - If JRE is older than Java 21 and `jre11/` backup does not exist → backup `jre/` → `jre11/`.
    - If `jre21_temp/` exists → delete `jre/`, rename `jre21_temp/` → `jre/`.
    - If `jre21_temp/` does not exist → unzip `.artifacts/jre21.zip` → `jre21_temp/`, then delete `jre/`, rename `jre21_temp/` → `jre/`.
    - Delete all files under `lib/`.
@@ -157,21 +171,26 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
    | Disk space exhaustion during `migration.exe` | `migration.exe` | Any file operation throws an out-of-space exception |
    | Operator manually runs `rollback.exe` | Operator | Any time post-migration failure; remains available until step 6 cleanup |
 
-   **Not implemented (outside #807, which excludes the migration and the exes):** `_launcher.jar` never starts `rollback.exe`. When the JRE is neither 11 nor 21 or later (inconsistent JRE on startup, or an unrecognisable JRE after a force-kill), it shows *"Unsupported Java runtime (version N). Please reinstall the Registration Client."* and exits. The operator then runs `rollback.exe` by hand (see Scenario 3).
+   **Started by `_launcher.jar` when the JRE cannot be identified and the upgraded client has not started yet** (no `.startup-verified`; inconsistent JRE on startup, or an unrecognisable JRE after a force-kill; Scenario 3, N7): the JRE is neither 11 nor 21 or later, or its `java.version` cannot be read. Once `.startup-verified` exists, rollback is refused, so the launcher repairs the JRE instead ([JRE repair](#jre-repair-after-the-upgraded-client-has-started)). After the root manifest signature has been verified, the launcher shows *"Critical error detected. Attempting recovery..."*, then (`RollbackLauncher`):
+   - Checks `rollback.exe` against its hash in the signature-verified `./MANIFEST.MF`. The app-root copy is used if it matches; otherwise the verified copy in `.artifacts/`; otherwise it is downloaded from the upgrade server to `.TEMP.restore/`, verified and copied to the app root. A binary that cannot be verified is never started.
+   - Starts it detached with `--wait-pid <launcher pid>` and exits. `rollback.exe` waits (up to 60 seconds) for the launcher JVM to exit, so `jre/` and `lib/_launcher.jar` are no longer locked, then runs as above and shows its own result dialog.
+   - If no verified `rollback.exe` can be obtained or started (for example, offline with no local copy): *"Critical error detected, and the automatic recovery could not be started: &lt;reason&gt;. Connect the client to the network and start the application again to retry the recovery. If the problem persists, reinstall the Registration Client."* The JVM exits.
 
    **What it does:**
-   - If `jre11/` exists → delete `jre/` (if present), rename `jre11/` → `jre/`.
-   - If `jre21_temp/` (or a leftover `jre21_temp.partial/`) exists → delete it.
-   - If `run.bat_jre11` exists → delete current `run.bat`, rename `run.bat_jre11` → `run.bat`.
-     If `run.bat_jre11` is missing, `jre/` is not Java 21 and the current `run.bat` is the Java 21 one (or absent) → write the pre-1.3.0 (Java 11) `run.bat`.
-   - **If `jre/` is not Java 21 → restore the previous application from the backup the old (<1.3.0) `softwareUpdateHandler` took before downloading** (`<mosip.reg.rollback.path>/<previous version>_<date>/`, default `BackUp/`):
+   - **Guard:** if `.startup-verified` exists (the upgraded client has already started), change nothing and show the *"Rollback is not available…"* dialog (see [Rolling back the 1.2.0.x → 1.3.0 upgrade](#rolling-back-the-120x--130-java-21-upgrade)).
+   - If `jre11/` exists and is a Java 11 runtime (its `release` file reads Java 11) → delete `jre/` (if present), rename `jre11/` → `jre/`. A `jre11/` that is not Java 11 (damaged, emptied, or another version) is not moved: that would delete `jre/`, possibly a working Java 21, for a runtime that cannot start either version. Both folders are left as they are for support, and the rest of rollback continues as if there were no `jre11/`.
+   - If a leftover `jre21_temp.partial/` exists → delete it. If `jre21_temp/` exists → delete it, unless `jre/` is unusable (see below), when it is kept for repairing `jre/`.
+   - If `jre/` is Java 11 and `run.bat_jre11` exists → delete current `run.bat`, rename `run.bat_jre11` → `run.bat`. On any other `jre/` the 1.3.0 `lib/` stays, so its Java 21 `run.bat` and `run.bat_jre11` are both left as they are.
+     If `run.bat_jre11` is missing, `jre/` is Java 11 and the current `run.bat` is the Java 21 one (or absent) → write the pre-1.3.0 (Java 11) `run.bat`.
+   - **If `jre/` is Java 11 → restore the previous application from the backup the old (<1.3.0) `softwareUpdateHandler` took before downloading** (`<mosip.reg.rollback.path>/<previous version>_<date>/`, default `BackUp/`):
      - Replace `lib/` with the backup's `lib/`. This removes `_launcher.jar` and every 1.3.0 file. The copy is staged in `lib.rollback/` and swapped in only once complete.
+     - Replace `db/` with the backup's `db/`, staged in `db.rollback/` the same way. The backup's `db/` was taken together with its `lib/`, so the database matches the restored application. If the backup has no `db/`, `db/` is left as it is. Because of the guard above, the upgraded client has not started, so nothing it recorded is lost; only data written by 1.2.0.x between the *Update now* backup and the restart would be, and that window has no registration activity.
      - Restore `./MANIFEST.MF` from the backup, and delete the 1.3.0 `./MANIFEST.MF.sig`.
      - Delete `.UNKNOWN_JARS`. It lists the previous version's jars, and the pre-1.3.0 `run.bat` applies it on every start without deleting it.
      - The backup used is the newest one with a readable `MANIFEST.MF` version and a `lib/` that has jars and no `_launcher.jar`.
-   - Delete `.TEMP/` contents; remove `.TEMP.restore/` and `.artifacts/`.
+   - Delete `.TEMP/` contents; remove `.TEMP.restore/`, and `.artifacts/` unless `jre/` is unusable (it holds the verified `jre21.zip` needed to repair `jre/`).
    - Show dialog: *"Rollback complete. The previous version has been restored. Start the application using run.bat. The update will be offered again from the next start, or right away through Check Updates on the home screen after login."* Exit on OK.
-     When nothing was restored (still on Java 21, no `jre11/`), the dialog is *"Rollback could not restore the previous version: the Java 21 runtime is still in place and no Java 11 backup was found. The upgraded version remains installed. Start the application using run.bat."*
+     When nothing was restored (still on Java 21, no usable `jre11/`), the dialog is *"Rollback could not restore the previous version: the Java 21 runtime is still in place and no usable Java 11 backup (jre11) was found. The upgraded version remains installed. Start the application using run.bat."*
      If no usable backup is found, the JRE and `run.bat` are still restored, and the dialog is *"Rollback complete: the previous Java runtime has been restored, but the backup of the previous application version was not found, so it could not be restored. Starting run.bat will retry the upgrade."*
      If the rollback itself fails: *"Rollback failed: &lt;reason&gt; You can retry by running rollback.exe again."*
    - Writes `rollback.log` in the app root.
@@ -182,8 +201,8 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
    **No automatic retry after rollback:** with the previous `lib/` and `./MANIFEST.MF` back, `run.bat` starts the previous application, not the launcher. Its `softwareUpdateHandler` compares the restored `./MANIFEST.MF` with `maven-metadata.xml` and offers the normal *"Update now / Update later"* prompt. The prompt appears from the second start after rollback, or straight away through *Check Updates* on the home screen after login: the previous version's *Update now* stored "no update available" in its database, and its login screen reads that value at startup, before its own background check has recorded the new update. The migration is retried only when the operator chooses *Update now*, which re-downloads the artifacts and takes a fresh backup.
 
    **What it does NOT do:**
-   - Does not restore `db/`. The 1.3.0 application has not run yet (rollback is only available until the step 6 cleanup), so the database is untouched.
-   - Does not touch `lib/` or `./MANIFEST.MF` when `jre/` is Java 21 (no `jre11/` to restore), because the previous application cannot run there.
+   - Does not run once the upgraded client has started (`.startup-verified`), so it never puts the previous version on a database the new version has changed.
+   - Does not touch `lib/`, `db/` or `./MANIFEST.MF` unless `jre/` is Java 11 once `jre11/` has been restored, because the previous application cannot run on anything else. When `jre/` is Java 21 or later the upgrade simply stays in place. When `jre/` is missing, unreadable or another version and there is no `jre11/`, the runtime is unusable: nothing from the backup is put over the 1.3.0 files (that would only replace them with an application that still cannot start), `run.bat` is not changed, `jre21_temp/` and `.artifacts/` are kept as recovery material, and the dialog is *"Rollback could not restore the previous version: the Java runtime in the jre folder is missing or damaged (&lt;Java N / version could not be read&gt;), and no usable Java 11 backup (jre11) was found. The application files and the database were not changed. Please reinstall the Registration Client, or contact support."*
    - Does not attempt to re-download anything.
 
 5. **If versions differ and JRE is 21 or greater (For future upgrades):**
@@ -210,6 +229,20 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
    - Before the cleanup, check the application-root files against the signature-verified `./MANIFEST.MF` (Case A for root files, below). A file restored on the previous start is placed first.
    - Proceed to normal startup (`LauncherImpl.launchApplication`). `ClientPreLoader` handles per-file hash verification against `lib/MANIFEST.MF` (Case A for `lib/` files, see below).
 
+#### JRE repair after the upgraded client has started
+
+If the JRE in the app root cannot be identified (as above) but `.startup-verified` exists, the upgraded client has already run on Java 21, so `lib/` and `db/` belong to the new version and must not be rolled back. Only the runtime is replaced:
+
+1. `_launcher.jar` shows *"Critical error detected. Attempting recovery..."* (`JreRepairLauncher`).
+2. It makes sure `.artifacts/jre21.zip` matches its hash in the signature-verified `./MANIFEST.MF`, downloading it from the upgrade server (resumable, with a *"Downloading the Java runtime. Please wait…"* progress dialog) into `.TEMP.restore/` and moving it into `.artifacts/` only after it verifies. It makes sure `migration.exe` in the app root is verified the same way (step 6 removed both).
+3. It starts `migration.exe --repair-jre --wait-pid <pid>` and exits. If either file cannot be obtained (for example offline), it shows *"Critical error detected, and the automatic recovery could not be started: &lt;reason&gt;. Connect the client to the network …"* (or a disk-space message) and exits.
+4. `migration.exe --repair-jre` (`upgrade.RepairJre`) works offline and never rolls back. It reads the required Java major from `./MANIFEST.MF`'s `Java-Version` (default 21) and, if `jre/` already is that version, changes nothing. Otherwise it re-checks `.artifacts/jre21.zip` against the root manifest, extracts it into `jre21_temp.partial/`, checks that the extracted runtime is the required version, renames `jre/` → `jre.broken/` and the extracted folder → `jre/` (putting `jre.broken/` back if the second rename fails), and then deletes `jre.broken/`. The extracted tree keeps the zip's `jre/` folder, so `jre/jre/` exists until `run.bat` flattens it on the next start, exactly as after a migration. `lib/`, `db/`, `run.bat` and the marker are not touched.
+5. Dialogs: *"The Java runtime has been repaired (Java 21). Start the application using run.bat."*; *"…already Java 21, so there is nothing to repair. Nothing was changed."*; or *"The Java runtime could not be repaired: &lt;reason&gt;"* followed by *"Nothing was changed"* (inputs missing or invalid) or *"Nothing was rolled back"* (failure during the swap), and a request to start the application online to retry, or reinstall.
+
+If Java cannot start at all (`jre/` missing or unusable for `javaw`), `run.bat` cannot start the launcher, so no automatic recovery is possible: before the client has started the operator runs `rollback.exe`; after it has started, the operator runs `migration.exe --repair-jre` by hand (it needs a verified `.artifacts/jre21.zip`) or reinstalls.
+
+`jre.DetectMajor` (used by both exes) reads `jre/release` and, when that is missing, `jre/jre/release`, so a completed swap that `run.bat` has not flattened yet is still recognised as Java 21 (otherwise `rollback.exe` would treat it as a broken JRE).
+
 #### Post-Migration (Java 21 Context)
 - `Initialization` class in `_launcher.jar` executes standard application startup. The `main()` entry point is removed from `registration-client.jar` in 1.3.0 and all subsequent versions — `_launcher.jar` is the sole entry point.
 - **Java bytecode compatibility constraint:** The JRE 11 branch in `_launcher.jar` must never reference or load any class from `registration-client.jar` or other Java 21 JARs. All migration logic must rely only on JDK classes and `_launcher.jar`-internal classes. `LauncherImpl.launchApplication()` is only invoked in the normal startup path (step 6), where the JVM is Java 21 and can safely load Java 21 bytecode. Accidentally importing a Java 21 class into the migration code path will cause `UnsupportedClassVersionError` on Java 11.
@@ -227,6 +260,13 @@ The solution employs a **two-phase launcher strategy** with manifest-driven orch
 | **Used By** | `ClientPreLoader` (hash verification), `_launcher.jar` (version comparison) | `_launcher.jar` (signature check, version comparison, upgrade trigger) |
 | **Does NOT contain** | `lib.zip` entry | Per-file hashes of JARs |
 | **Initial Creation** | Inside `lib.zip`, first applied during 1.3.0 migration | First time during 1.3.0, written to root if migration succeeds |
+| **Main attributes** | `Manifest-Version` (client version), `Java-Version` | `Manifest-Version` (client version), `Java-Version` |
+
+**`Java-Version`** (from 1.3.0) names the Java runtime the build ships and needs, for example `Java-Version: 21.0.3`. `configure.sh` reads it from the bundled JRE (`JAVA_VERSION` in `jre/release`, never hard-coded; the build fails if it cannot be read) and passes it to `ManifestCreator --java-version`, which writes it into both manifests. Because it is written before signing, it is covered by both signatures, and because the updater backs up `MANIFEST.MF`, every backup from 1.3.0 on records the runtime it needs. Manifests of releases before 1.3.0 do not have it; for those the runtime is Java 11 by convention.
+
+Current readers:
+- `rollback.exe` skips a backup whose `MANIFEST.MF` declares a `Java-Version` other than 11, so only a backup of a Java 11 application is restored onto the Java 11 JRE. A backup without the attribute is a pre-1.3.0 backup and is used as before.
+- `_launcher.jar` reads it from the signature-verified root manifest (`ManifestVerifier.getJavaVersion`) and logs it next to the running JRE. Startup decisions still key on the running JRE (11 → migrate, 21+ → update). The attribute is what a future JRE repair will use to decide which runtime to fetch.
 
 ### Signature Verification Flow (Applies for both MANIFEST.MF (lib/) and MANIFEST.MF (root/))
 
@@ -252,7 +292,8 @@ This means the MANIFEST.MF is trustworthy (server is not compromised) but the sp
   - A failing `run.bat` is staged in `.TEMP.restore/`, not `.TEMP/`, because `run.bat` copies `.TEMP/*` into `lib/`; it is not replaced at once because it may be the script that started this launch. A missing `run.bat` is placed in the app root straight away, so the operator has it to restart with.
   - Inform operator: `"Integrity restored. Please exit & restart the application manually."` Exit JVM on OK.
   - On restart, `_launcher.jar` copies `.TEMP.restore/run.bat` to the app root (only if it still matches the manifest) before anything else.
-  - If it cannot be restored (for example, the client is offline), the operator sees *"run.bat integrity check failed and could not be restored from the server: &lt;reason&gt;. It will be checked again on the next start."* and startup continues, because the client must keep working offline.
+  - If it cannot be restored (for example, the client is offline), startup is aborted and the JVM exits. The operator sees *"run.bat is corrupt (integrity check failed) and could not be restored from the upgrade server: &lt;reason&gt;. Startup aborted. Connect the client to the network and start the application again; the file is restored from the server when the client is online."* (*"run.bat is missing …"* when the file is absent). A tampered `run.bat` is never run past this check, even offline.
+  - If the root files cannot be checked at all (read error): *"The application files could not be checked against MANIFEST.MF: &lt;reason&gt;. Startup aborted."*
 
 **Case B: MANIFEST.MF.sig itself is invalid**
 This suggests server compromise or a MITM attack. Re-downloading anything is unsafe:
@@ -290,10 +331,12 @@ Every message an operator can see during an upgrade, as shown by the current cod
 | Launcher | Signature still missing after download | *"Unable to obtain MANIFEST.MF signature. Startup aborted."* (same for `lib/MANIFEST.MF`) | AC13 |
 | Launcher | Signature download failed | *"Failed to obtain MANIFEST.MF signature: &lt;reason&gt;"* | AC13 |
 | Launcher | Manifest missing / corrupt | *"The update manifest is missing (MANIFEST.MF). …"*, *"The update manifest appears corrupt (MANIFEST.MF). …"*, *"The client installation appears corrupt (lib/MANIFEST.MF). …"*, each ending *"Please repair or reinstall the Registration Client."* | AC5 |
-| Launcher | JRE neither 11 nor 21+ | *"Unsupported Java runtime (version N). Please reinstall the Registration Client."* | AC6 |
+| Launcher | JRE cannot be identified (neither 11 nor 21+, or `java.version` unreadable), client not yet started | *"Critical error detected. Attempting recovery..."*, then `rollback.exe` starts and shows its own dialog; if it cannot be started: *"Critical error detected, and the automatic recovery could not be started: &lt;reason&gt;. Connect the client to the network …"* | AC6 |
+| Launcher | JRE cannot be identified after the upgraded client has started (`.startup-verified` exists) | *"Critical error detected. Attempting recovery..."*, then *"Downloading the Java runtime. Please wait…"* if `jre21.zip` must be downloaded; `migration.exe --repair-jre` starts and shows its own dialog; if it cannot be started: the same *"…automatic recovery could not be started…"* message | AC6 |
+| `migration.exe --repair-jre` | Repair finished / not needed / failed | *"The Java runtime has been repaired (Java 21). Start the application using run.bat."* / *"…already Java 21, so there is nothing to repair. Nothing was changed."* / *"The Java runtime could not be repaired: &lt;reason&gt;"* + *"Nothing was changed"* or *"Nothing was rolled back"* + retry online or reinstall | — |
 | Launcher | Preparing an update (progress window) | *"Preparing the update. Please wait…"*, *"Checking the update files…"*, *"Downloading the update (x of y MB)…"*, *"Unpacking the update…"*, *"Verifying the update files…"*, *"Unpacking Java 21…"*, *"Switching to Java 21. The application will close and restart…"* | AC1, AC7 |
 | Launcher | Migration artifact failed its hash (Case D) | *"&lt;file&gt; integrity check failed. Restoring from server..."* / *"&lt;file&gt; is missing. Restoring from server..."*, then *"Integrity restored. Please exit & restart the application manually."* | AC11 |
-| Launcher | App-root `run.bat` failed its hash (Case A, normal startup) | Progress window *"Checking the application files…"* then *"run.bat integrity check failed. Restoring from server..."*, then *"Integrity restored. Please exit & restart the application manually."*; if it cannot be restored: *"run.bat integrity check failed and could not be restored from the server: &lt;reason&gt;. It will be checked again on the next start."* | AC11 |
+| Launcher | App-root `run.bat` failed its hash (Case A, normal startup) | Progress window *"Checking the application files…"* then *"run.bat integrity check failed. Restoring from server..."*, then *"Integrity restored. Please exit & restart the application manually."*; if it cannot be restored, startup is aborted: *"run.bat is corrupt (integrity check failed) and could not be restored from the upgrade server: &lt;reason&gt;. Startup aborted. Connect the client to the network and start the application again; …"* | AC11 |
 | Launcher | Lib update staged | *"Update ready. Please restart the application."* | AC7 |
 | Launcher | Staged lib failed its hash | *"Update integrity check failed. Please restart the application to retry."* | AC7 |
 | Launcher | Disk full | *"Insufficient disk space while preparing the update. Please free up space and restart."* | AC14 |
@@ -337,11 +380,12 @@ Every message an operator can see during an upgrade, as shown by the current cod
   - If JRE is already 21 (the swap completed but the remaining steps did not) → nothing is rolled back, and `migration.exe` is **not** run again (the launcher starts it only on Java 11). The steps it did not finish are covered on this start instead:
     - `lib/` reset: `run.bat` copies the staged `.TEMP/` into `lib/`, so the versions match and the launcher starts normally (step 6). Previous-version jars left in `lib/` are removed by `ClientPreLoader` as unrecognised files. If nothing was staged, the versions differ and the launcher downloads the lib (step 5).
     - `run.bat` restore: step 6's root-file check finds that `run.bat` does not match the root manifest and restores it (Case A).
-  - If JRE reports an inconsistent/unknown version:
-    - `_launcher.jar` shows *"Unsupported Java runtime (version N). Please reinstall the Registration Client."* and exits.
-    - The operator runs `rollback.exe` by hand, which restores `jre11/` → `jre/` and the previous version.
+  - If JRE reports an inconsistent/unknown version (or its version cannot be read):
+    - Show error dialog: *"Critical error detected. Attempting recovery..."*
+    - `_launcher.jar` verifies `rollback.exe` against the root manifest (restoring it from `.artifacts/` or the server if needed), starts it and exits.
+    - `rollback.exe` restores `jre11/` → `jre/` and the previous version, and shows its completion dialog confirming the recovery.
+    - If the upgraded client has already started (`.startup-verified` exists), rollback is not safe, so the launcher verifies `jre21.zip` and `migration.exe` instead (downloading them if needed) and starts `migration.exe --repair-jre`, which replaces only `jre/` ([JRE repair](#jre-repair-after-the-upgraded-client-has-started)).
   - If `jre/` is missing (killed after `jre/` was moved to `jre11/` but before `jre21_temp/` was promoted), `run.bat` cannot start Java, so the launcher cannot show any dialog. The operator runs `rollback.exe` by hand, which moves `jre11/` back to `jre/` and restores the previous version.
-    - Not implemented (outside #807): the original design had the launcher show *"Critical error detected. Attempting recovery..."* and start `rollback.exe` itself.
 
 
 ### Scenario 4: Upgrading from 1.3.0 (already on Java 21) to 1.4.0
@@ -367,7 +411,7 @@ Every message an operator can see during an upgrade, as shown by the current cod
   - If disk space still insufficient → same error dialog, exit.
   - If unzip succeeds → continues with `migration.exe` as normal.
 - If `migration.exe` was already running when disk exhaustion hit: `migration.exe` detects incomplete `jre21_temp/` and auto-invokes `rollback.exe`.
-- `rollback.exe` restores `jre11/` → `jre/`, removes `jre21_temp/`, restores `run.bat_jre11` → `run.bat`, restores the previous `lib/` and `./MANIFEST.MF` from the backup, cleans `.TEMP/` and `.artifacts/`.
+- `rollback.exe` restores `jre11/` → `jre/`, removes `jre21_temp/`, restores `run.bat_jre11` → `run.bat`, restores the previous `lib/`, `db/` and `./MANIFEST.MF` from the backup, cleans `.TEMP/` and `.artifacts/`.
 
 ### Scenario 6: .UNKNOWN_JARS Collision with Migration Files
 **Context:** An old .UNKNOWN_JARS file lists jre21.zip as unknown
@@ -406,10 +450,10 @@ How each acceptance criterion of [#807](https://github.com/mosip/registration-cl
 | AC17 | Headless-safe dialogs | Operator Messages | `LauncherDialogs` |
 
 Implementation differences from the ticket wording:
-- **AC11, root files:** a failing file is staged in `.TEMP.restore/`, not `.TEMP/`, because `run.bat` copies everything in `.TEMP/` into `lib/`. The launcher places it in the app root on restart, as the ticket requires. A missing `run.bat` is placed at once, because without it the operator could not restart. If the server cannot be reached, startup continues and the check runs again on the next start, so an offline client is not blocked.
+- **AC11, root files:** a failing file is staged in `.TEMP.restore/`, not `.TEMP/`, because `run.bat` copies everything in `.TEMP/` into `lib/`. The launcher places it in the app root on restart, as the ticket requires. A missing `run.bat` is placed at once, because without it the operator could not restart. If the server cannot be reached, startup is aborted with a message that `run.bat` is corrupt (or missing) and the client must go online to restore it: a file that fails its hash is never trusted, even offline.
 - **AC7:** `lib.zip` is downloaded to `.TEMP.zipstage/` and unpacked to `.TEMP.extract/`, which becomes `.TEMP/` only once every file has verified, so `run.bat` never applies a half-staged update.
 
-Outside #807: the launcher does not start `rollback.exe` on an unknown JRE (Scenario 3, N7). That belongs to the JRE migration, which #807 lists as a non-goal.
+Beyond #807 (JRE migration): on a JRE that cannot be identified, the launcher shows *"Critical error detected. Attempting recovery..."* and starts a verified `rollback.exe` (Scenario 3, N7), or, once the upgraded client has started, a verified `migration.exe --repair-jre` (N22).
 
 ## Tasks
 
@@ -442,13 +486,16 @@ All tasks below are implemented in the current code. Open items are listed under
 - [x] Implement `lib/` cleanup and `_launcher.jar` + `run.bat` restore from `.artifacts/`
 - [x] Implement failure detection and auto-invocation of `rollback.exe`
 - [x] Implement operator dialog on success: *"JRE migration complete. Please start the application using run.bat."*
+- [x] Implement `--repair-jre`: replace an unidentifiable `jre/` from the verified `.artifacts/jre21.zip` after the client has started, without rolling back (`JreRepairLauncher`, `upgrade.RepairJre`)
 
 ### T4: `rollback.exe` — New Native Executable
 - [x] Implement idempotent JRE restore: `jre11/` → `jre/`
 - [x] Implement `jre21_temp/` cleanup
 - [x] Implement `run.bat` restore from `run.bat_jre11`
 - [x] Implement `.TEMP/` cleanup
-- [x] Restore the previous `lib/` and `./MANIFEST.MF` from the old updater's backup (`<mosip.reg.rollback.path>/<version>_<date>/`) when back on Java 11; remove `.UNKNOWN_JARS` and the 1.3.0 `./MANIFEST.MF.sig`
+- [x] Restore the previous `lib/`, `db/` and `./MANIFEST.MF` from the old updater's backup (`<mosip.reg.rollback.path>/<version>_<date>/`) when back on Java 11; remove `.UNKNOWN_JARS` and the 1.3.0 `./MANIFEST.MF.sig`
+- [x] Refuse to run `rollback.exe` or `migration.exe` once the upgraded client has started (`.startup-verified`); check `migration.exe`'s inputs before changing anything
+- [x] Compare JRE versions with "older than Java 21", so a later JRE is never treated as the Java 11 one
 - [x] Write the pre-1.3.0 `run.bat` when `run.bat_jre11` is missing and `run.bat` is the Java 21 one
 - [x] Implement operator dialog on completion (with a distinct message when no backup was found)
 - [x] Verify `./MANIFEST.MF` is either untouched or identical to the restored backup copy
@@ -460,6 +507,7 @@ All tasks below are implemented in the current code. Open items are listed under
 - [x] Bundle `lib/MANIFEST.MF` inside `lib.zip`
 - [x] Zip all files under `lib/**` as `lib.zip` and should be hosted from upgrade server.
 - [x] Build `migration.exe` and `rollback.exe` as part of the 1.3.0 and should be hosted from upgrade server.
+- [x] Write `Java-Version` (the bundled JRE's `JAVA_VERSION`) as a main attribute of both manifests, before signing
 
 ### T6: `ClientPreLoader` Changes
 - [x] Remove `main()` entry point from `registration-client.jar`
@@ -491,16 +539,27 @@ All tasks below are implemented in the current code. Open items are listed under
 | N1 | `./MANIFEST.MF` signature is invalid (Case B) | Error dialog shown, JVM exits, nothing re-downloaded |
 | N2 | `lib/MANIFEST.MF` signature is invalid during step 5 (Case B) | Error dialog shown, JVM exits, no `lib.zip` download attempted |
 | N3 | App-root `run.bat` hash fails on a normal startup but `./MANIFEST.MF.sig` is valid (Case A) | `_launcher.jar` shows *"run.bat integrity check failed. Restoring from server..."*, re-downloads it to `.TEMP.restore/`, verifies the hash, then *"Integrity restored. Please exit & restart the application manually."*; on restart it copies the verified `run.bat` to the app root. A missing `run.bat` is placed in the app root at once. During step 3 the same check runs on `.artifacts/run.bat` (Case D) |
-| N3a | App-root `run.bat` hash fails and the upgrade server is unreachable | Error dialog says it could not be restored and will be checked on the next start; startup continues |
+| N3a | App-root `run.bat` hash fails and the upgrade server is unreachable | Error dialog says `run.bat` is corrupt (or missing), could not be restored, and the client must be connected to the network to restore it; startup is aborted and the JVM exits |
 | N4 | `lib/` JAR hash fails on startup (Case A) | `ClientPreLoader` re-downloads the JAR to `.TEMP/` and re-verifies it; the splash screen shows *"&lt;jar&gt; integrity check failed. Restored from server."* and *"Integrity restored. Please exit & restart the application manually."*; `run.bat` copies it to `lib/` on restart |
 | N5 | `migration.exe` fails mid-execution (e.g. disk full during `jre/` rename) | `migration.exe` auto-invokes `rollback.exe`; JRE restored to Java 11; operator prompted |
 | N6 | Operator force-kills process during `migration.exe`; JRE still reads as 11 on next start | `_launcher.jar` re-enters step 3, `jre21_temp/` still present so unzip skipped, `migration.exe` re-invoked (idempotent) |
-| N7 | Operator force-kills process during `migration.exe`; JRE reads as unknown version on next start | `_launcher.jar` shows *"Unsupported Java runtime (version N). Please reinstall the Registration Client."* and exits; operator runs `rollback.exe` by hand (automatic rollback from the launcher is not implemented) |
+| N7 | Operator force-kills process during `migration.exe`; JRE reads as unknown version on next start | `_launcher.jar` shows *"Critical error detected. Attempting recovery..."*, verifies `rollback.exe` against the root manifest (restoring it if needed), starts it with `--wait-pid` and exits; `rollback.exe` restores the previous JRE and version and shows its completion dialog |
+| N7a | As N7, but no verified `rollback.exe` can be obtained (offline, no valid local copy) | Error dialog: the automatic recovery could not be started; connect to the network and start again, or reinstall. JVM exits; nothing is run |
 | N8 | Disk space exhaustion during `jre21.zip` unzip in `_launcher.jar` | *"Insufficient disk space while preparing the update. Please free up space and restart."*, JVM exits; on next restart the partial `jre21_temp.partial/` is deleted and the unzip retried |
 | N9 | Disk space exhaustion during `jre21.zip` unzip inside `migration.exe` | `migration.exe` auto-invokes `rollback.exe`; state restored |
 | N10 | `.artifacts/` deleted by operator between download and restart | `_launcher.jar` detects missing artifacts in step 3, re-downloads `lib.zip` and re-copies migration exes from `lib/` (1.3.0 transition) or treats as fresh start |
 | N11 | `registration-client.jar` marked in `.UNKNOWN_JARS` and deleted by `ClientPreLoader` before `_launcher.jar` runs | On next restart `_launcher.jar` is sole entry point, proceeds with migration as normal |
-| N12 | `rollback.exe` invoked when `jre11/` backup does not exist | `rollback.exe` skips JRE restore step, still cleans `.TEMP/` and `.artifacts/`, restores `run.bat` if backup exists. If `jre/` is still Java 11, it also restores the previous `lib/` and `./MANIFEST.MF`. Shows completion dialog |
+| N12 | `rollback.exe` invoked when `jre11/` backup does not exist | `rollback.exe` skips JRE restore step, still cleans `.TEMP/`. If `jre/` is still Java 11, it removes `.artifacts/`, restores `run.bat` if the backup exists, and restores the previous `lib/`, `db/` and `./MANIFEST.MF`; if `jre/` is not usable, see N20. Shows completion dialog |
 | N15 | `rollback.exe` runs on Java 11 but the previous-version backup folder is missing | JRE and `run.bat` restored; `lib/` and `./MANIFEST.MF` left as they are; dialog says the previous version could not be restored and that starting `run.bat` retries the upgrade |
 | N13 | Network lost during `lib.zip` resumable download | Download pauses; on next restart (or reconnect) resumable download continues from last byte |
+| N16 | `rollback.exe` run by hand after the upgraded client has started (`.startup-verified` exists) | Refused: *"Rollback is not available…"*; nothing changed, including `.TEMP/` and `.artifacts/` |
+| N17 | `migration.exe` run by hand after the upgraded client has started | Refused: *"…already been migrated to Java 21… Nothing was changed."*; `lib/` intact |
+| N18 | `migration.exe` run by hand on Java 21 after the step 6 cleanup but before the first successful start (no `.artifacts/`, no marker) | Refused before any change (*"Migration could not start: … Nothing was changed."*); `lib/` intact, no rollback |
+| N19 | `jre/` is a later JRE (Java 22+) from a future update | Treated like Java 21: `migration.exe` does not back it up as `jre11/`, `rollback.exe` neither restores the previous application over it nor triggers on it |
+| N20 | `rollback.exe` runs with no `jre11/` and `jre/` missing, unreadable or a version other than 11 or 21+ | Previous application not restored (`lib/`, `db/`, `./MANIFEST.MF` and `run.bat` unchanged; `run.bat_jre11`, `jre21_temp/` and `.artifacts/` kept for recovery); dialog says the Java runtime is missing or damaged and asks to reinstall |
+| N21 | `rollback.exe` finds a `jre11/` that is not Java 11 (damaged, emptied or another version) | `jre11/` is not moved, so `jre/` is kept (a working Java 21 stays usable); continues as N12/N20 depending on `jre/`; dialogs say no *usable* Java 11 backup was found |
+| N22 | JRE cannot be identified after the upgraded client has started (`.startup-verified` exists) | Launcher shows *"Critical error detected. Attempting recovery..."*, verifies (or downloads) `jre21.zip` and `migration.exe`, starts `migration.exe --repair-jre --wait-pid` and exits; `jre/` is replaced from the verified zip, `jre.broken/` deleted; `lib/`, `db/`, `run.bat` unchanged; no rollback |
+| N23 | As N22, but offline with no verified `.artifacts/jre21.zip` | Error dialog: the automatic recovery could not be started; connect to the network and start again. Nothing is run or changed |
+| N24 | `migration.exe --repair-jre` with a `jre21.zip` that fails its root-manifest hash, or that does not contain the required Java version | Refused; `jre/` untouched; dialog says the runtime could not be repaired and nothing was changed |
+| N25 | `rollback.exe` / `migration.exe` run after the swap but before `run.bat` has flattened `jre/jre/` | `jre/` is recognised as Java 21 (nested `release`), so it is not treated as broken |
 | N14 | Upgrade server returns invalid signature for `./MANIFEST.MF.sig` (MITM scenario) | Signature verification fails (Case B), startup aborted, no files downloaded or overwritten |

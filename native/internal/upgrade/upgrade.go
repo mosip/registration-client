@@ -26,6 +26,11 @@ import (
 // Migrate performs the idempotent Java 11 -> 21 JRE migration against the app
 // root (design registration-upgrade.md step 4 / issue #809).
 //
+// Guards (nothing is changed when either fails):
+//   - .startup-verified exists: the migrated client has already started, so
+//     there is nothing to migrate (ErrAlreadyStarted)
+//   - a file it copies from .artifacts/ is missing (ErrMigrationInputsMissing)
+//
 // Steps:
 //  1. extract .artifacts/jre21.zip -> jre21_temp/ (partial-safe; only if missing)
 //  2. back up jre/ -> jre11/ (once, unless already on 21)
@@ -43,8 +48,25 @@ func Migrate(base string) error {
 	runBatSrc := filepath.Join(base, ".artifacts", "run.bat")
 	runBatDst := filepath.Join(base, "run.bat")
 
+	if err := refuseIfStarted(base); err != nil {
+		return err
+	}
+
 	major := jre.DetectMajor(jrePath)
 	log.Printf("current jre major=%d", major)
+	oldJre := isOldJre(major)
+
+	// Check every input before the first change: the lib/ reset below cannot
+	// be undone, and a missing _launcher.jar after it leaves a client that
+	// cannot start. jre21.zip is needed only when it still has to be extracted.
+	needExtract := !fsops.Exists(jre21Temp) && oldJre
+	inputs := []string{launcherSrc, runBatSrc}
+	if needExtract {
+		inputs = append(inputs, jre21Zip)
+	}
+	if err := requireMigrationInputs(inputs...); err != nil {
+		return err
+	}
 
 	// Extract the new JRE FIRST, before touching jre/, so a failed extraction
 	// never leaves the machine without a JRE. (Normally _launcher.jar already
@@ -55,7 +77,7 @@ func Migrate(base string) error {
 	// kill or power-loss mid-unzip leaves only jre21_temp.partial/ (discarded
 	// and re-extracted on the next run) instead of a half-populated jre21_temp/
 	// that the promote step would mistake for a finished JRE.
-	if !fsops.Exists(jre21Temp) && major != 21 {
+	if needExtract {
 		log.Printf("extracting jre21.zip -> jre21_temp/")
 		partial := jre21Temp + ".partial"
 		if err := fsops.RemoveAll(partial); err != nil {
@@ -70,11 +92,11 @@ func Migrate(base string) error {
 	}
 
 	// Back up the old JRE once (rename jre/ -> jre11/) before it is replaced.
-	// Guard on "not already on 21" rather than "== 11" so that an undetectable
+	// Guard on "older than 21" rather than "== 11" so that an undetectable
 	// release (major 0) is still backed up instead of being deleted at promote
-	// with no jre11/ to roll back to; and so a 21 JRE is never mislabelled as
-	// the jre11 backup. Skipped once jre11/ exists (idempotent).
-	if major != 21 && fsops.Exists(jrePath) && !fsops.Exists(jre11) {
+	// with no jre11/ to roll back to; and so a Java 21+ JRE is never mislabelled
+	// as the jre11 backup. Skipped once jre11/ exists (idempotent).
+	if oldJre && fsops.Exists(jrePath) && !fsops.Exists(jre11) {
 		log.Printf("backing up jre/ -> jre11/ (detected major=%d)", major)
 		if err := os.Rename(jrePath, jre11); err != nil {
 			return fmt.Errorf("back up jre/: %w", err)
@@ -128,7 +150,7 @@ func Migrate(base string) error {
 // cleanup the design expects (restore run.bat_jre11, empty .TEMP/, remove
 // .artifacts/) — it never deletes jre/ without a backup to replace it.
 func ShouldRollback(base string) bool {
-	return jre.DetectMajor(filepath.Join(base, "jre")) != 21
+	return isOldJre(jre.DetectMajor(filepath.Join(base, "jre")))
 }
 
 // RollbackResult reports what Rollback was able to restore, so the caller can
@@ -137,7 +159,21 @@ type RollbackResult struct {
 	// PreviousVersion is the version restored from the old updater's backup
 	// (lib/ and ./MANIFEST.MF); empty when no previous version was restored.
 	PreviousVersion string
-	// BackupMissing is true when the JRE is back on the old (pre-21) runtime but
+	// DatabaseRestored is true when db/ was restored from the same backup.
+	DatabaseRestored bool
+	// Jre11Unusable is true when jre11/ exists but is not a Java 11 runtime, so
+	// it was not moved over jre/ (both were left as they are).
+	Jre11Unusable bool
+	// JreUnusable is true when, after the jre11/ restore step, jre/ is neither
+	// Java 11 nor Java 21+ (missing, unreadable or another version): the
+	// previous application cannot run on it, so it was not restored and lib/,
+	// db/, run.bat and ./MANIFEST.MF were left as they are. jre21_temp/ and
+	// .artifacts/ (jre21.zip) are kept too, for repairing jre/.
+	JreUnusable bool
+	// DetectedJre is the major version read from jre/ when JreUnusable is set
+	// (0 when jre/ is missing or its version cannot be read).
+	DetectedJre int
+	// BackupMissing is true when the JRE is back on Java 11 but
 	// no usable backup of the previous application was found, so lib/ still
 	// holds the 1.3.0 launcher and the next start re-runs the migration.
 	BackupMissing bool
@@ -150,27 +186,34 @@ type RollbackResult struct {
 // to run multiple times).
 //
 // Steps:
-//  1. restore jre11/ -> jre/ (skip if no backup)
-//  2. remove jre21_temp/ and a stale jre21_temp.partial/
-//  3. restore run.bat_jre11 -> run.bat; when that backup is missing, the JRE
+//  1. restore jre11/ -> jre/ (skip if no backup, or if jre11/ is not Java 11)
+//  2. remove a stale jre21_temp.partial/, and jre21_temp/ unless jre/ is unusable
+//  3. when jre/ is Java 11: restore run.bat_jre11 -> run.bat; when that backup is missing, the JRE
 //     is back on Java 11 and run.bat is still the Java 21 one (or absent),
 //     write the pre-1.3.0 run.bat instead
-//  4. when jre/ is not Java 21: restore the previous application from the old
-//     updater's backup (<mosip.reg.rollback.path>/<version>_<date>/): lib/ is
-//     replaced with the backup's lib/ (dropping _launcher.jar and the 1.3.0
-//     files), ./MANIFEST.MF is restored from the backup, and the 1.3.0
+//  4. when jre/ is Java 11: restore the previous application from
+//     the old updater's backup (<mosip.reg.rollback.path>/<version>_<date>/):
+//     lib/ is replaced with the backup's lib/ (dropping _launcher.jar and the
+//     1.3.0 files), db/ with the backup's db/ (so the database matches the
+//     restored application), ./MANIFEST.MF is restored from the backup, and the 1.3.0
 //     ./MANIFEST.MF.sig and .UNKNOWN_JARS are removed. Without this, run.bat
 //     starts _launcher.jar (the only jar left in lib/), which sees the 1.3.0
 //     manifest and silently re-runs the migration. With the previous manifest
 //     back, the previous application starts, and its softwareUpdateHandler
 //     offers the upgrade again through the normal "Update now / Update later"
 //     prompt, so the migration is only retried when the operator chooses it.
-//  5. empty .TEMP/, remove .TEMP.restore/ and .artifacts/
+//  5. empty .TEMP/, remove .TEMP.restore/, and .artifacts/ unless jre/ is unusable
 //  6. invariant: ./MANIFEST.MF is either untouched or, when step 4 ran,
 //     identical to the backup's copy
 //
-// When jre/ is Java 21 (no jre11/ to restore) the previous application cannot
-// run, so lib/, run.bat and ./MANIFEST.MF are left alone.
+// When jre/ is Java 21 or later (no jre11/ to restore) the previous
+// application cannot run, so lib/, db/, run.bat and ./MANIFEST.MF are left alone.
+// When jre/ is unusable (missing, unreadable or older than 21 but not 11, with
+// no usable jre11/), jre21_temp/ and .artifacts/ are kept as well: they hold
+// the verified Java 21 runtime needed to repair jre/.
+//
+// Guard: when .startup-verified exists the upgraded client has already started
+// and may have changed the database, so nothing is changed (ErrAlreadyStarted).
 func Rollback(base string) (RollbackResult, error) {
 	var (
 		result       RollbackResult
@@ -179,6 +222,7 @@ func Rollback(base string) (RollbackResult, error) {
 		jre21Temp    = filepath.Join(base, "jre21_temp")
 		jre21Partial = jre21Temp + ".partial"
 		lib          = filepath.Join(base, "lib")
+		db           = filepath.Join(base, dbDir)
 		runBat       = filepath.Join(base, "run.bat")
 		runBatJre11  = filepath.Join(base, "run.bat_jre11")
 		tempDir      = filepath.Join(base, ".TEMP")
@@ -190,25 +234,64 @@ func Rollback(base string) (RollbackResult, error) {
 		unknownJars  = filepath.Join(base, unknownJarsFile)
 	)
 
+	if err := refuseIfStarted(base); err != nil {
+		return result, err
+	}
+
 	// Invariant guard: snapshot ./MANIFEST.MF so we can prove it is untouched
 	// unless step 4 deliberately restored it.
 	manifestBefore, manifestPresentBefore := snapshot(manifest)
 
 	// 1) Restore the Java 11 JRE backup. Skip when absent (already rolled back,
 	//    or migration never started) - never delete jre/ without a backup to
-	//    replace it with.
+	//    replace it with. Skip too when jre11/ is not a Java 11 runtime
+	//    (damaged, emptied, or not what migration.exe backed up): moving it
+	//    would delete jre/ - possibly a working Java 21 - for a runtime that
+	//    cannot start either version. It is left in place for support.
+	jre11Usable := false
 	if fsops.Exists(jre11) {
+		if backupMajor := jre.DetectMajor(jre11); backupMajor != java11 {
+			log.Printf("jre11/ is not a Java 11 runtime (detected major=%d) - skipping JRE restore, "+
+				"jre/ and jre11/ left as they are", backupMajor)
+			result.Jre11Unusable = true
+		} else {
+			jre11Usable = true
+		}
+	}
+	if jre11Usable {
 		log.Printf("restoring jre/ from jre11/")
 		if err := fsops.MoveDir(jre11, jrePath); err != nil {
 			return result, fmt.Errorf("restore jre/ from jre11/: %w", err)
 		}
-	} else {
+	} else if !result.Jre11Unusable {
 		log.Printf("jre11/ backup absent - skipping JRE restore")
 	}
 
-	// 2) Remove any partial jre21_temp/ (and an interrupted extraction's
-	//    .partial sibling, which nothing else reclaims while on Java 11).
+	// Bringing back the previous APPLICATION only makes sense on the previous
+	// JRE: the pre-1.3.0 jars and run.bat need Java 11. "Older than 21" is not
+	// enough here: a jre/ that is missing, unreadable (major 0) or some other
+	// version cannot run them either, and restoring them would replace the
+	// 1.3.0 lib/ and db/ with an application that still cannot start.
+	major := jre.DetectMajor(jrePath)
+	previousCanRun := major == java11
+	if !previousCanRun && isOldJre(major) {
+		log.Printf("jre/ is not a usable Java 11 runtime (detected major=%d) and there is no usable jre11/ backup - "+
+			"previous application not restored; lib/, db/, run.bat, ./MANIFEST.MF, jre21_temp/ and .artifacts/ left as they are", major)
+		result.JreUnusable = true
+		result.DetectedJre = major
+	}
+
+	// 2) Remove an interrupted extraction's jre21_temp.partial/ (nothing else
+	//    reclaims it while on Java 11), and jre21_temp/ too unless the runtime
+	//    is unusable: then a complete jre21_temp/ is recovery material, as are
+	//    .artifacts/ (step 5b), and support needs them to repair jre/.
 	for _, dir := range []string{jre21Temp, jre21Partial} {
+		if dir == jre21Temp && result.JreUnusable {
+			if fsops.Exists(dir) {
+				log.Printf("jre/ is unusable - keeping jre21_temp/ for recovery")
+			}
+			continue
+		}
 		if fsops.Exists(dir) {
 			log.Printf("removing %s/", filepath.Base(dir))
 			if err := fsops.RemoveAll(dir); err != nil {
@@ -217,17 +300,17 @@ func Rollback(base string) (RollbackResult, error) {
 		}
 	}
 
-	// Bringing back the previous APPLICATION only makes sense on the previous
-	// JRE: the pre-1.3.0 jars and run.bat do not run on Java 21.
-	onOldJre := jre.DetectMajor(jrePath) != 21
-
-	// 3) Restore the Java 11 run.bat backup.
-	if fsops.Exists(runBatJre11) {
+	// 3) Restore the Java 11 run.bat backup, only when the previous application
+	//    can run (jre/ is Java 11). On Java 21+ the 1.3.0 lib/ stays in place
+	//    and needs the Java 21 run.bat; on an unusable jre/ nothing is restored,
+	//    and the Java 11 run.bat next to the 1.3.0 lib/ would only break every
+	//    later start. run.bat_jre11 is kept in both cases.
+	if previousCanRun && fsops.Exists(runBatJre11) {
 		log.Printf("restoring run.bat from run.bat_jre11")
 		if err := fsops.RestoreFile(runBatJre11, runBat); err != nil {
 			return result, fmt.Errorf("restore run.bat: %w", err)
 		}
-	} else if onOldJre && (!fsops.Exists(runBat) || isJava21RunBat(runBat, stagedRunBat)) {
+	} else if previousCanRun && (!fsops.Exists(runBat) || isJava21RunBat(runBat, stagedRunBat)) {
 		// No backup, and the app root holds the Java 21 run.bat (or none),
 		// which cannot start the restored Java 11 JRE.
 		log.Printf("run.bat_jre11 absent and run.bat is not a Java 11 script - writing the pre-1.3.0 run.bat")
@@ -239,7 +322,7 @@ func Rollback(base string) (RollbackResult, error) {
 	// 4) Restore the previous application (lib/ + ./MANIFEST.MF) from the old
 	//    updater's backup.
 	var restoredManifest string
-	if onOldJre {
+	if previousCanRun {
 		backup, err := findPreviousBackup(base)
 		if err != nil {
 			return result, err
@@ -250,10 +333,23 @@ func Rollback(base string) (RollbackResult, error) {
 			result.BackupMissing = true
 		} else {
 			log.Printf("restoring previous version %s from %s", backup.version, backup.dir)
-			if err := restoreLib(backup.lib, lib); err != nil {
+			if err := restoreDir(backup.lib, lib); err != nil {
 				return result, err
 			}
 			log.Printf("lib/ restored from backup")
+			// The backup's db/ was taken together with its lib/, so restoring
+			// both keeps the database in step with the application. The guard
+			// above means the upgraded client has not started, so this does not
+			// discard anything it recorded.
+			if fsops.Exists(backup.db) {
+				if err := restoreDir(backup.db, db); err != nil {
+					return result, err
+				}
+				result.DatabaseRestored = true
+				log.Printf("db/ restored from backup")
+			} else {
+				log.Printf("backup %s has no db/ - db/ left as it is", backup.dir)
+			}
 			// .UNKNOWN_JARS names the previous version's jars (the old updater
 			// wrote it to delete them for 1.3.0). The pre-1.3.0 run.bat applies
 			// it on every start and never deletes it, so it would wipe the jars
@@ -281,8 +377,8 @@ func Rollback(base string) (RollbackResult, error) {
 			}
 			result.PreviousVersion = backup.version
 		}
-	} else {
-		log.Printf("jre/ is Java 21 - previous application not restored")
+	} else if !result.JreUnusable {
+		log.Printf("jre/ is Java 21 or later - previous application not restored")
 	}
 
 	// 5) Empty the .TEMP/ staging directory (keep the directory) and drop the
@@ -306,7 +402,13 @@ func Rollback(base string) (RollbackResult, error) {
 	//     binary lives in the app root (design step 6 lists it separately from
 	//     .artifacts/), not inside .artifacts/, so removing .artifacts/ does not
 	//     delete the executing binary.
-	if fsops.Exists(artifacts) {
+	//     Kept when jre/ is unusable: jre21.zip is the verified Java 21 runtime
+	//     needed to repair it.
+	if result.JreUnusable {
+		if fsops.Exists(artifacts) {
+			log.Printf("jre/ is unusable - keeping .artifacts/ for recovery")
+		}
+	} else if fsops.Exists(artifacts) {
 		log.Printf("removing .artifacts/")
 		if err := fsops.RemoveAll(artifacts); err != nil {
 			return result, fmt.Errorf("remove .artifacts/: %w", err)

@@ -79,6 +79,14 @@ public final class StartupEvaluator {
         // orchestration version drives every decision below, so abort rather than fall through to a
         // migration/update path (mirrors the corrupt-lib-manifest handling).
         String rootVersion = ManifestVerifier.getVersion(verifiedManifest);
+        // Informational for now: the signed manifest names the runtime this version ships. The routing
+        // below still keys on the running JRE (11 -> migrate, 21+ -> update), which matches what 1.3.0
+        // declares; the declared value is what a JRE repair would fetch.
+        String declaredJava = ManifestVerifier.getJavaVersion(verifiedManifest);
+        if (declaredJava != null) {
+            LOGGER.info("Root MANIFEST.MF declares Java-Version {}; running on JRE major version {}",
+                    declaredJava, jreMajorVersion);
+        }
         if (rootVersion == null || rootVersion.trim().isEmpty()) {
             LOGGER.error("Root MANIFEST.MF is signature-valid but has no Manifest-Version (corrupt) — aborting");
             return new Evaluation(StartupAction.ABORT_CORRUPT_ROOT_MANIFEST, verifiedManifest);

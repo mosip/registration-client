@@ -13,6 +13,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -30,6 +31,29 @@ import (
 const (
 	dialogTitle    = "Registration Client - JRE Migration"
 	successMessage = "JRE migration complete. Please start the application using run.bat."
+
+	// repairFlag selects the JRE repair mode (upgrade.RepairJre): replace an
+	// unidentifiable jre/ with the runtime the installed version ships, keeping
+	// lib/, db/ and everything else. _launcher.jar passes it when the client has
+	// already started; it never runs the migration and never starts rollback.exe.
+	repairFlag = "--repair-jre"
+
+	repairedMessage = "The Java runtime has been repaired (Java %d). Start the application using run.bat."
+
+	nothingToRepairMessage = "The Java runtime is already Java %d, so there is nothing to repair. " +
+		"Nothing was changed.\n\nStart the application using run.bat."
+
+	repairNotStartedMessage = "The Java runtime could not be repaired: %v\n\nNothing was changed. " +
+		"Start the application while connected to the network to retry, or reinstall the Registration Client."
+
+	repairFailedMessage = "The Java runtime could not be repaired: %v\n\nNothing was rolled back. " +
+		"Start the application while connected to the network to retry, or reinstall the Registration Client."
+
+	// alreadyStartedMessage is shown when .startup-verified exists: the migrated
+	// client has already started, so migrating again would only empty lib/.
+	alreadyStartedMessage = "The Registration Client has already been migrated to Java 21, and version %s has " +
+		"started successfully on this computer. Nothing was changed.\n\n" +
+		"Start the application using run.bat."
 
 	// A JVM normally exits within a second or two of System.exit; this only bounds a hung one.
 	launcherExitTimeout = 60 * time.Second
@@ -65,7 +89,17 @@ func run() int {
 		}
 	}
 
+	if hasFlag(os.Args[1:], repairFlag) {
+		return repairJre(base)
+	}
+
 	if err := upgrade.Migrate(base); err != nil {
+		if errors.Is(err, upgrade.ErrAlreadyStarted) {
+			version, _ := upgrade.StartedVersion(base)
+			log.Printf("migration refused, nothing changed: %v", err)
+			ui.ShowInfo(dialogTitle, fmt.Sprintf(alreadyStartedMessage, version))
+			return 0
+		}
 		log.Printf("migration FAILED: %v", err)
 		// Design step 4a: auto-invoke rollback.exe on failure, EXCEPT once the
 		// JRE swap has already completed (jre/ is a valid Java 21). A late-stage
@@ -78,6 +112,13 @@ func run() int {
 		// staged, the launcher downloads the lib instead (design step 5).
 		if !upgrade.ShouldRollback(base) {
 			log.Printf("skipping rollback: JRE swap intact, migration is re-runnable")
+			if errors.Is(err, upgrade.ErrMigrationInputsMissing) {
+				// Refused before any change: lib/ and run.bat are as they were.
+				ui.ShowError(dialogTitle,
+					"Migration could not start: "+err.Error()+
+						"\n\nNothing was changed. Start the application using run.bat.")
+				return 1
+			}
 			ui.ShowError(dialogTitle,
 				"Migration could not be completed: "+err.Error()+
 					"\n\nThe JRE is already in place and nothing was rolled back. "+
@@ -108,3 +149,37 @@ func invokeRollback(base string) error {
 	return exec.Command(rb).Start()
 }
 
+// repairJre runs the --repair-jre mode and returns the exit code. It shares
+// nothing with the migration path below it: no lib/ reset, no rollback.
+func repairJre(base string) int {
+	log.Printf("repair-jre requested")
+	result, err := upgrade.RepairJre(base)
+	switch {
+	case err == nil:
+		log.Printf("repair-jre completed: Java %d -> Java %d", result.PreviousMajor, result.RequiredMajor)
+		ui.ShowInfo(dialogTitle, fmt.Sprintf(repairedMessage, result.RequiredMajor))
+		return 0
+	case errors.Is(err, upgrade.ErrNothingToRepair):
+		log.Printf("repair-jre: %v - nothing changed", err)
+		ui.ShowInfo(dialogTitle, fmt.Sprintf(nothingToRepairMessage, result.RequiredMajor))
+		return 0
+	case errors.Is(err, upgrade.ErrRepairInputMissing):
+		log.Printf("repair-jre refused, nothing changed: %v", err)
+		ui.ShowError(dialogTitle, fmt.Sprintf(repairNotStartedMessage, err))
+		return 1
+	default:
+		log.Printf("repair-jre FAILED: %v", err)
+		ui.ShowError(dialogTitle, fmt.Sprintf(repairFailedMessage, err))
+		return 1
+	}
+}
+
+// hasFlag reports whether flag appears in args.
+func hasFlag(args []string, flag string) bool {
+	for _, a := range args {
+		if a == flag {
+			return true
+		}
+	}
+	return false
+}

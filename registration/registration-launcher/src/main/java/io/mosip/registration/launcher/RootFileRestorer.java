@@ -26,7 +26,8 @@ import static io.mosip.registration.launcher.MigrationArtifacts.FILE_RUN_BAT;
  * Case A for the files in the application root (#807 AC11): on a normal startup, each root file listed
  * in the signature-verified {@code ./MANIFEST.MF} is checked against its hash. A failing file is
  * re-downloaded, verified and staged in {@code .TEMP.restore/}; the operator is asked to restart, and the
- * launcher places it in the application root on that restart ({@link #applyPending}). It is staged rather
+ * launcher places it in the application root on that restart ({@link #applyPending}). If it cannot be
+ * restored (for example, the client is offline) the launcher aborts startup. It is staged rather
  * than replaced at once because the failing {@code run.bat} may be the script that started this launch. A
  * missing file is placed in the application root straight away, so {@code run.bat} is there to restart with.
  * <p>
@@ -97,6 +98,21 @@ public final class RootFileRestorer {
             }
         }
         return failing;
+    }
+
+    /**
+     * Describes the failing root files for an operator message, e.g. {@code "run.bat is corrupt (integrity
+     * check failed)"} or {@code "run.bat is missing"}. Call it before {@link #stage}, which places a
+     * missing file that it restores.
+     */
+    public static String describe(File root, List<String> failing) {
+        List<String> parts = new ArrayList<>();
+        for (String name : failing) {
+            parts.add(new File(root, name).isFile()
+                    ? name + " is corrupt (integrity check failed)"
+                    : name + " is missing");
+        }
+        return String.join("; ", parts);
     }
 
     /**
