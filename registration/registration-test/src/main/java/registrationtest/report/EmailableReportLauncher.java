@@ -15,7 +15,7 @@ import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
 import io.mosip.testrig.apirig.report.EmailableReport;
-import io.mosip.testrig.apirig.report.UiAutomationReportSupport;
+import io.mosip.testrig.uitestrig.reporting.UiAutomationReportSupport;
 import io.mosip.testrig.apirig.testrunner.BaseTestCase;
 import io.mosip.testrig.apirig.utils.ConfigManager;
 
