@@ -56,7 +56,7 @@ public class PreRegistrationClient {
     // is not part of the actual MOSIP identity schema, plus fields (biometrics,
     // document-proof selections) that pre-registration does not collect.
     private static final Set<String> NON_IDENTITY_KEYS = new HashSet<>(Arrays.asList(
-            "BELOW_ARE_STATIC_KEYWORDS", "documentUploadAttributes", "bioAttributes", "ageGroup",
+            "BELOW_ARE_STATIC_KEYWORDS", "usePreRegistration", "documentUploadAttributes", "bioAttributes", "ageGroup",
             "process", "previewTests", "verifyPreviewEdit", "preferredLang", "profile",
             "score1", "score2", "score3", "score4", "consent", "individualBiometrics",
             "proofOfConsent", "proofOfAddress", "proofOfIdentity", "proofOfRelationship",
@@ -122,11 +122,11 @@ public class PreRegistrationClient {
         requestJson.put("requesttime", currentUtcTimestamp());
 
         JSONObject request = new JSONObject();
-        request.put("appId", require("preregistration.admin.appId"));
-        request.put("userName", require("preregistration.admin.userName"));
-        request.put("password", require("preregistration.admin.password"));
-        request.put("clientId", require("preregistration.admin.clientId"));
-        request.put("clientSecret", require("preregistration.admin.clientSecret"));
+        request.put("appId", require("preregistration.admin.appId", "setup.admin.appId"));
+        request.put("userName", require("preregistration.admin.userName", "setup.admin.userName"));
+        request.put("password", require("preregistration.admin.password", "setup.admin.password"));
+        request.put("clientId", require("preregistration.admin.clientId", "setup.admin.clientId"));
+        request.put("clientSecret", require("preregistration.admin.clientSecret", "mosip_admin_client_secret"));
         requestJson.put("request", request);
 
         Response response = RestAssured.given()
@@ -192,6 +192,12 @@ public class PreRegistrationClient {
         if (identity.has("referenceIdentityNumber")) {
             identity.put("referenceIdentityNumber", randomDigits(20));
         }
+        // Fixtures give dateOfBirth as an age for the UI age field. The pre-registration schema needs YYYY/MM/DD.
+        String dateOfBirth = identity.optString("dateOfBirth", "");
+        if (dateOfBirth.matches("\\d{1,3}")) {
+            identity.put("dateOfBirth", java.time.LocalDate.now().minusYears(Integer.parseInt(dateOfBirth))
+                    .format(DateTimeFormatter.ofPattern("yyyy/MM/dd")));
+        }
 
         return identity;
     }
@@ -223,6 +229,19 @@ public class PreRegistrationClient {
         if (value == null || value.trim().isEmpty()) {
             throw new IllegalStateException(
                     "Missing required config.properties key '" + key + "' for pre-registration setup");
+        }
+        return value;
+    }
+
+    /** The admin login used by environment setup also creates pre-registrations, so it is the default. */
+    private static String require(String key, String fallbackKey) throws IOException {
+        String value = PropertiesUtil.getKeyValue(key);
+        if (value == null || value.trim().isEmpty()) {
+            value = PropertiesUtil.getKeyValue(fallbackKey);
+        }
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalStateException("Missing config.properties key '" + key + "' (or '" + fallbackKey
+                    + "') for pre-registration setup");
         }
         return value;
     }

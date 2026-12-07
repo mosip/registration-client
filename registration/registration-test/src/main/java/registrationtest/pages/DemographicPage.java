@@ -356,6 +356,7 @@ public class DemographicPage {
             }
         }
         org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
+        logger.info("Pre-Registration data fetched for preRegistrationId=" + preRegistrationId);
     }
 
     private void runBioRetainedAfterPoeFlow(String jsonIdentity, String label, boolean deleteAfterUpload) {
@@ -381,6 +382,7 @@ public class DemographicPage {
 
             navigateToBiometricScreenForVerification();
             biometricUploadPage.verifyCapturedBiometricsRetained(jsonIdentity, findBioFieldId("applicant"));
+            logger.info(label + ": biometrics retained");
         } catch (Exception e) {
             logger.error(label + " verification failed", e);
             throw new AssertionError(label + " verification failed", e);

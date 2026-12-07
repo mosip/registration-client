@@ -1,5 +1,6 @@
 { "identity" : {
 	 "BELOW_ARE_STATIC_KEYWORDS":"",
+	 "usePreRegistration":"Y",
 	 "documentUploadAttributes":["POB","POA","POI"],
 	    "bioAttributes": [
 	      "leftEye",

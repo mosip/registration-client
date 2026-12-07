@@ -3,6 +3,7 @@
 	"process":"New",
 	"previewTests":["ALL"],
 	"verifyPreviewEdit":"Y",
+	"verifyPoeDeleteFlow":"Y",
 	"ackTests":["qrCode","applicationId","dateTime","demographics","documents","biometrics","bioExceptions"],
 	"preferredLang":"English",
 	"documentUploadAttributes":["POB","POA","POI"],
@@ -171,6 +172,10 @@
 			"rightThumb",
 			"face"
 		],
+	  "proofOfException" : [ {
+		    "language" : "eng",
+		    "value" : "Certification of Exception"
+		  } ],
 	  "proofOfConsent" : [ {
 		    "language" : "eng",
 		    "value" : "Registration Form"
