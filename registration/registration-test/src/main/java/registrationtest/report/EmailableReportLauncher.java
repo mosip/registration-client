@@ -40,6 +40,7 @@ public class EmailableReportLauncher {
             System.setProperty("env.keycloak", System.getProperty("env.endpoint"));
         }
         ConfigManager.init(new HashMap<>());
+        ScenarioSteps.fill(ScenarioResults.FILE, Path.of("logs"));
 
         XmlSuite suite = new XmlSuite();
         suite.setName("registration-test");
