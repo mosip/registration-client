@@ -367,11 +367,11 @@ RUN_MARKER="${work_dir}/.run-started"
 PUBLISH_REPORT=0
 touch "${RUN_MARKER}"
 
-# Copies an extentReport*.html written during this run to a DSL-style name, then uploads
+# Copies the emailable report written during this run to a DSL-style name, then uploads
 # that one file when MinIO settings are present. Never re-uploads a previous run's report.
 publish_reports() {
     local host report_name src prefix env_name millis
-    local pass fail fatal error warning skip total
+    local pass fail fatal error warning skip total known ignored
     host="$(hostname -s 2>/dev/null || hostname)"
     host="$(printf '%s' "${host}" | tr '[:upper:]' '[:lower:]')"
 
@@ -380,32 +380,55 @@ publish_reports() {
         return 0
     fi
 
+    newest_report() {
+        find -H report -maxdepth 1 -type f -name "$1" -newer "${RUN_MARKER}" -printf '%T@ %p\n' 2>/dev/null | sort -n | awk 'END { print $2 }'
+    }
     if [ -d report ]; then
-        # Only reports newer than this run's marker — PVC often keeps older extentReport*.html.
-        src="$(find -H report -maxdepth 1 -type f -name 'extentReport*.html' -newer "${RUN_MARKER}" -printf '%T@ %p\n' 2>/dev/null | sort -n | awk 'END { print $2 }')"
+        # PVC often keeps an older report. Prefer this run's emailable HTML.
+        src="$(newest_report 'emailable-full-report_*.html')"
+        if [ -z "${src}" ]; then
+            src="$(newest_report 'emailable-report.html')"
+        fi
+        if [ -z "${src}" ]; then
+            src="$(newest_report 'extentReport*.html')"
+        fi
     fi
     if [ -z "${src}" ]; then
-        echo "No new extent report from this run; not uploading"
+        echo "No new report from this run; not uploading"
         return 0
     fi
 
-    extent_count() {
-        sed -n "s/.*${1}: *\\([0-9][0-9]*\\).*/\\1/p" "$2" | head -n 1
-    }
-    pass="$(extent_count passParent "${src}")"
-    fail="$(extent_count failParent "${src}")"
-    fatal="$(extent_count fatalParent "${src}")"
-    error="$(extent_count errorParent "${src}")"
-    warning="$(extent_count warningParent "${src}")"
-    skip="$(extent_count skipParent "${src}")"
+    case "$(basename "${src}")" in
+        emailable-full-report_*)
+            total="$(basename "${src}" | sed -n 's/.*_T-\([0-9][0-9]*\).*/\1/p')"
+            pass="$(basename "${src}" | sed -n 's/.*_P-\([0-9][0-9]*\).*/\1/p')"
+            skip="$(basename "${src}" | sed -n 's/.*_S-\([0-9][0-9]*\).*/\1/p')"
+            fail="$(basename "${src}" | sed -n 's/.*_F-\([0-9][0-9]*\).*/\1/p')"
+            ignored="$(basename "${src}" | sed -n 's/.*_I-\([0-9][0-9]*\).*/\1/p')"
+            known="$(basename "${src}" | sed -n 's/.*_KI-\([0-9][0-9]*\).*/\1/p')"
+            ;;
+        *)
+            extent_count() {
+                sed -n "s/.*${1}: *\\([0-9][0-9]*\\).*/\\1/p" "$2" | head -n 1
+            }
+            pass="$(extent_count passParent "${src}")"
+            fail="$(extent_count failParent "${src}")"
+            fatal="$(extent_count fatalParent "${src}")"
+            error="$(extent_count errorParent "${src}")"
+            warning="$(extent_count warningParent "${src}")"
+            skip="$(extent_count skipParent "${src}")"
+            fail="$(( ${fail:-0} + ${fatal:-0} + ${error:-0} + ${warning:-0} ))"
+            total="$(( ${pass:-0} + fail + ${skip:-0} ))"
+            ignored=0
+            known=0
+            ;;
+    esac
     pass="${pass:-0}"
     fail="${fail:-0}"
-    fatal="${fatal:-0}"
-    error="${error:-0}"
-    warning="${warning:-0}"
     skip="${skip:-0}"
-    fail="$((fail + fatal + error + warning))"
-    total="$((pass + fail + skip))"
+    total="${total:-0}"
+    ignored="${ignored:-0}"
+    known="${known:-0}"
 
     env_name="$(config_value mosip.hostname)"
     env_name="${env_name:-${host}}"
@@ -416,7 +439,7 @@ publish_reports() {
     case "${millis}" in
         *N|'' ) millis="$(date +%s)000" ;;
     esac
-    report_name="${REPORT_NAME:-REGCLIENT-${env_name}-full-run-${millis}-report_T-${total}_P-${pass}_KI-0_I-0_S-${skip}_F-${fail}.html}"
+    report_name="${REPORT_NAME:-REGCLIENT-${env_name}-full-run-${millis}-report_T-${total}_P-${pass}_KI-${known}_I-${ignored}_S-${skip}_F-${fail}.html}"
 
     cp -f "${src}" "report/${report_name}"
     embed_report_images "report/${report_name}" || echo "Screenshots were left as file paths" >&2
