@@ -10,7 +10,6 @@ import io.mosip.registration.constants.RegistrationUIConstants;
 
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.WaitsUtil;
 
 public class Alerts {
@@ -81,7 +80,6 @@ public class Alerts {
         Label contextLabel = (Label) contextNode;
         String actualMessage = contextLabel.getText().trim();
         logger.info("Print acknowledgement popup message: {}", actualMessage);
-        ExtentReportUtil.test1.info("Print acknowledgement popup: " + actualMessage);
         String expectedMessage = RegistrationUIConstants
                 .getMessageLanguageSpecific(RegistrationUIConstants.PRINT_INITIATION_SUCCESS);
         String expectedText = expectedMessage.split(RegistrationConstants.SPLITTER)[0].trim();
@@ -89,7 +87,6 @@ public class Alerts {
                 "Expected print success message containing '" + expectedText + "' but got: " + actualMessage);
         Node successIcon = waitsUtil.waitForVisibleNodeInAnyWindow(alertImage, 5_000L);
         assertNotNull(successIcon, "Print success alert icon not displayed");
-        ExtentReportUtil.test1.pass("Print success alert verified");
         waitsUtil.clickVisibleNodeInAnyWindow(exit, 10_000L);
         logger.info("Dismissed print success alert");
     }

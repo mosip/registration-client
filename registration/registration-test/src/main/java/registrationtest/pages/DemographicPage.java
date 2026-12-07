@@ -36,7 +36,6 @@ import registrationtest.pojo.schema.Schema;
 import registrationtest.pojo.schema.Screens;
 import registrationtest.utility.ComboBoxUtil;
 import registrationtest.utility.DateUtil;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
 import registrationtest.utility.WaitsUtil;
@@ -349,7 +348,6 @@ public class DemographicPage {
                 });
             } catch (Exception e) {
                 logger.error("Timed out waiting for pre-registration fetch to complete", e);
-                ExtentReportUtil.test1.fail("Pre-Registration fetch did not complete for ID " + preRegistrationId);
             }
         }
         org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
@@ -392,8 +390,6 @@ public class DemographicPage {
     }
 
     private void skipPoeOnDocumentsScreen() throws IOException {
-        ExtentReportUtil.test1.info(
-                "Navigate to document page after biometrics, skip POE upload, click next and verify biometrics");
 
         String documentsScreenName = findDocumentsScreenName();
         if (documentsScreenName == null) {
@@ -401,18 +397,12 @@ public class DemographicPage {
         }
         waitsUtil.clickNodeAssert("#" + documentsScreenName + "_tab");
         scrollVerticalDirectioncount(Integer.parseInt(PropertiesUtil.getKeyValue("proofscroll")));
-        ExtentReportUtil.test1.info("Skipped POE document upload on document page");
     }
 
     private void skipPoeOnBiometricScreen() {
-        ExtentReportUtil.test1.info(
-                "On biometric page after biometrics, skip POE document upload, click next and verify biometrics");
-        ExtentReportUtil.test1.info("Skipped POE document upload on biometric page");
     }
 
     private void uploadAndDeletePoeOnDocumentsScreen(String jsonIdentity) throws IOException {
-        ExtentReportUtil.test1.info(
-                "Navigate to document page after biometrics, upload POE, delete POE, click next and verify biometrics");
 
         String documentsScreenName = findDocumentsScreenName();
         if (documentsScreenName == null) {
@@ -423,20 +413,14 @@ public class DemographicPage {
         scrollVerticalDirectioncount(Integer.parseInt(PropertiesUtil.getKeyValue("proofscroll")));
 
         documentUploadPage.uploadPoeDocument(jsonIdentity, poeFieldId);
-        ExtentReportUtil.test1.info("Uploaded POE document on document page");
         documentUploadPage.deletePoeDocument(poeFieldId);
-        ExtentReportUtil.test1.info("Deleted POE document on document page");
     }
 
     private void uploadAndDeletePoeOnBiometricScreen(String jsonIdentity) throws IOException {
-        ExtentReportUtil.test1.info(
-                "On biometric page after biometrics, upload POE, delete POE, click next and verify biometrics");
         String poeFieldId = findPoeFieldId();
         scrollVerticalDirectioncount(Integer.parseInt(PropertiesUtil.getKeyValue("bioscroll")));
         documentUploadPage.uploadPoeDocument(jsonIdentity, poeFieldId);
-        ExtentReportUtil.test1.info("Uploaded POE document on biometric page");
         documentUploadPage.deletePoeDocument(poeFieldId);
-        ExtentReportUtil.test1.info("Deleted POE document on biometric page");
     }
 
     private boolean isPoeField(Schema field) {

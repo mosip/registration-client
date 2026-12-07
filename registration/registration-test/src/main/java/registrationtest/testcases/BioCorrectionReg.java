@@ -2,7 +2,6 @@
 package registrationtest.testcases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 
@@ -11,7 +10,6 @@ import org.springframework.context.ApplicationContext;
 import org.testfx.api.FxRobot;
 import org.testfx.api.FxRobotContext;
 
-import com.aventstack.extentreports.Status;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -31,7 +29,6 @@ import registrationtest.pages.WebViewDocument;
 import registrationtest.pojo.output.*;
 import registrationtest.pojo.schema.Root;
 import registrationtest.pojo.schema.Schema;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
 import registrationtest.utility.RobotActions;
@@ -82,8 +79,6 @@ public class BioCorrectionReg {
         String failureDetail = null;
         try {
             logger.info("New Adult Registration Scenario : " + process + " FileName : " + fileName);
-            ExtentReportUtil.test1 = ExtentReportUtil.reports
-                    .createTest("New Registration Scenario : " + process + " FileName : " + fileName);
 
             loginPage = new LoginPage(robot);
             buttons = new Buttons(robot);
@@ -115,7 +110,6 @@ public class BioCorrectionReg {
 
             // New Registration
             homePage.clickHomeImg();
-            ExtentReportUtil.test1.info("Operator Logs in");
             if (PropertiesUtil.getKeyValue("sync").equals("Y"))
                 homePage.clickSynchronizeData();
 
@@ -139,10 +133,7 @@ public class BioCorrectionReg {
             buttons.clickNextBtn();
 
             if (!rid1.rid.trim().isEmpty()) {
-                ExtentReportUtil.test1.info("Demo, Doc, Bio - Done");
-                ExtentReportUtil.test1.info("Preview done");
             } else {
-                ExtentReportUtil.test1.info("Preview not valid");
             }
             /**
              * Authentication enter password Click Continue
@@ -190,10 +181,8 @@ public class BioCorrectionReg {
            // waitsUtil.clickNodeAssert(exit);
             homePage.clickHomeImg();
             if (!rid2.rid.trim().isEmpty()) {
-                ExtentReportUtil.test1.info("Approve Packet done");
                 assertEquals(rid1.getRid(), rid2.getRid());
             } else {
-                ExtentReportUtil.test1.info("Approve Packet invalid");
 
             }
 
@@ -209,7 +198,6 @@ public class BioCorrectionReg {
                  * Verify Success Upload
                  */
                 result = uploadPacketPage.verifyPacketUpload(rid1.getRid().trim());
-                ExtentReportUtil.test1.info("Upload Packet done");
             } else if (PropertiesUtil.getKeyValue("upload").equals("N")) {
                 result = true;
             }
@@ -220,13 +208,6 @@ public class BioCorrectionReg {
 
             logger.error("", e);
             failureDetail = e.toString();
-
-            try {
-                ExtentReportUtil.test1.addScreenCaptureFromPath(WaitsUtil.capture());
-            } catch (IOException e1) {
-
-                logger.error("", e1);
-            }
 
         }
         try {
@@ -244,18 +225,10 @@ public class BioCorrectionReg {
         }
 
         if (result == true) {
-            ExtentReportUtil.test1.log(Status.PASS,
-                    "TESTCASE PASS\n" + "[Appid=" + rid1.rid + "] [RID=" + rid1.appidrid + "] [DATE TIME="
-                            + rid1.ridDateTime + "] [ENVIRONMENT=" + System.getProperty("mosip.hostname") + "]");
-            ExtentReportUtil.test1.info("Approve Packet Details Below" + rid2.getWebViewAck());
         } else {
-            ExtentReportUtil.test1.log(Status.FAIL,
-                    failureDetail == null ? "TESTCASE FAIL" : "TESTCASE FAIL: " + failureDetail);
 
         }
 
-        ExtentReportUtil.test1.info("Test Data Below" + jsonContent);
-        ExtentReportUtil.reports.flush();
 
         return rid1;
     }
