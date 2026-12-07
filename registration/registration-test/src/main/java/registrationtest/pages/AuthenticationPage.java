@@ -10,7 +10,6 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.WaitsUtil;
 
 public class AuthenticationPage {
@@ -95,16 +94,13 @@ public class AuthenticationPage {
         Label contextLabel = waitsUtil.waitForNode("#context", Label.class);
         String actualMessage = contextLabel.getText().trim();
         logger.info("Packet auth failure popup message: {}", actualMessage);
-        ExtentReportUtil.test1.info("Packet auth failure popup: " + actualMessage);
         assertTrue(actualMessage.toLowerCase().contains("authentication failed")
                         || actualMessage.toLowerCase().contains("failed"),
                 "Expected authentication failure message but got: " + actualMessage);
-        ExtentReportUtil.test1.pass("Operator packet auth failed as expected with invalid password");
         waitsUtil.clickVisibleNodeInAnyWindow("#exit", AUTH_FIELD_TIMEOUT_MS);
         WaitForAsyncUtils.waitForFxEvents();
         Node passwordAfterFailure = waitsUtil.waitForVisibleAuthPassword(AUTH_FIELD_TIMEOUT_MS);
         assertNotNull(passwordAfterFailure, "Password field not available for re-entry after auth failure");
-        ExtentReportUtil.test1.pass("Password field available for re-entry after failed packet auth");
     }
 
     public void verifySupervisorEodAuthFailure(String supervisorPwd) {
@@ -115,11 +111,9 @@ public class AuthenticationPage {
         Label contextLabel = waitsUtil.waitForNode("#context", Label.class);
         String actualMessage = contextLabel.getText().trim();
         logger.info("Supervisor EOD auth failure popup message: {}", actualMessage);
-        ExtentReportUtil.test1.info("Supervisor EOD auth failure popup: " + actualMessage);
         assertTrue(actualMessage.toLowerCase().contains("authenticate")
                         || actualMessage.toLowerCase().contains("failed"),
                 "Expected supervisor EOD authentication failure message but got: " + actualMessage);
-        ExtentReportUtil.test1.pass("Supervisor EOD authentication failed as expected with invalid credentials");
         waitsUtil.clickVisibleNodeInAnyWindow("#exit", AUTH_FIELD_TIMEOUT_MS);
         WaitForAsyncUtils.waitForFxEvents();
         dismissEodAuthWindow();
@@ -141,18 +135,15 @@ public class AuthenticationPage {
         Label contextLabel = waitsUtil.waitForNode("#context", Label.class);
         String actualMessage = contextLabel.getText().trim();
         logger.info("Reviewer auth failure popup message: {}", actualMessage);
-        ExtentReportUtil.test1.info("Reviewer auth failure popup: " + actualMessage);
         assertTrue(actualMessage.toLowerCase().contains("not authorized")
                         && actualMessage.toLowerCase().contains("reviewer"),
                 "Expected reviewer authorization failure message but got: " + actualMessage);
-        ExtentReportUtil.test1.pass("Reviewer authentication failed as expected with same operator credentials");
         waitsUtil.clickVisibleNodeInAnyWindow("#exit", AUTH_FIELD_TIMEOUT_MS);
         WaitForAsyncUtils.waitForFxEvents();
         Node passwordAfterFailure = waitsUtil.waitForVisibleAuthPassword(AUTH_FIELD_TIMEOUT_MS);
         assertNotNull(passwordAfterFailure, "Password field not available on reviewer authentication screen after failure");
         Node usernameAfterFailure = waitsUtil.waitForVisibleAuthUsername(AUTH_FIELD_TIMEOUT_MS);
         assertNotNull(usernameAfterFailure, "Username field not available on reviewer authentication screen after failure");
-        ExtentReportUtil.test1.pass("Operator remains on reviewer authentication screen after failed attempt");
     }
 
 }

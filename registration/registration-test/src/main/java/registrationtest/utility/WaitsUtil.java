@@ -464,6 +464,7 @@ public class WaitsUtil {
                 snapshotDir.mkdirs();
             }
             ImageIO.write(image, "jpg", snapshotFile);
+            logger.info("screenshot {}", snapshotpath);
 
         } catch (Exception e) {
             logger.error("", e);

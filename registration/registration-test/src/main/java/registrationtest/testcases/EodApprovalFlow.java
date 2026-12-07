@@ -21,7 +21,6 @@ import registrationtest.pages.HomePage;
 import registrationtest.pages.UploadPacketPage;
 import registrationtest.pages.WebViewDocument;
 import registrationtest.pojo.output.RID;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.WaitsUtil;
 
@@ -47,7 +46,6 @@ public class EodApprovalFlow {
     public boolean executeScenario(JSONObject eodTest, String jsonContent, String process, String ageGroup,
             RID rid1, String supervisorUserid, String supervisorUserpwd, Stage applicationPrimaryStage) {
         String action = eodTest.optString("action", "approve");
-        ExtentReportUtil.test1.info("Pending Approval scenario: " + action);
 
         homePage.clickHomeImg();
         eodApprovalPage.openPendingApproval(applicationPrimaryStage);
@@ -68,7 +66,6 @@ public class EodApprovalFlow {
             RID rid1) {
         List<String> viewTests = resolveEodViewTests(eodTest, jsonContent);
         webViewDocument.verifyEodApplicationDetails(jsonContent, process, ageGroup, rid1, viewTests);
-        ExtentReportUtil.test1.pass("Pending Approval application details verified for RID: " + rid1.getRid());
         homePage.clickHomeImg();
         return true;
     }
@@ -82,7 +79,6 @@ public class EodApprovalFlow {
         authenticationPage.clicksubmitBtn();
         verifyEodAuthSuccess();
         homePage.clickHomeImg();
-        ExtentReportUtil.test1.pass("Pending Approval approve authentication succeeded");
         return true;
     }
 
@@ -92,7 +88,6 @@ public class EodApprovalFlow {
         eodApprovalPage.selectRejectReason(eodTest.optString("rejectReason", null));
         eodApprovalPage.submitRejectReason();
         eodApprovalPage.verifyRejectMarkDisplayed();
-        ExtentReportUtil.test1.pass("Reject mark displayed for application: " + rid1.getRid());
 
         authenticationPage = eodApprovalPage.clickOnAuthenticateBtn();
         authenticationPage.enterUserName(supervisorUserid);
@@ -103,7 +98,6 @@ public class EodApprovalFlow {
             eodApprovalPage.selectApplication(rid1.getRid().trim());
             eodApprovalPage.verifyApplicationInPendingApproval();
             eodApprovalPage.verifyRejectMarkDisplayed();
-            ExtentReportUtil.test1.pass("Application remains in Pending Approval after failed supervisor authentication");
             homePage.clickHomeImg();
             return true;
         }
@@ -117,7 +111,6 @@ public class EodApprovalFlow {
         UploadPacketPage uploadPacketPage = homePage.clickuploadPacketImageView(applicationPrimaryStage, null);
         boolean present = uploadPacketPage.verifyPacketPresent(rid1.getRid().trim());
         assertTrue(present, "Rejected application not found in Application Upload task");
-        ExtentReportUtil.test1.pass("Rejected application moved to Application Upload task");
         homePage.clickHomeImg();
         return present;
     }
@@ -146,7 +139,6 @@ public class EodApprovalFlow {
         String expectedText = expectedMessage.split(RegistrationConstants.SPLITTER)[0].trim();
         assertTrue(actualMessage.contains(expectedText),
                 "Expected EOD auth success message containing '" + expectedText + "' but got: " + actualMessage);
-        ExtentReportUtil.test1.pass("Supervisor EOD authentication succeeded: " + actualMessage);
         waitsUtil.clickVisibleNodeInAnyWindow("#exit", AUTH_TIMEOUT_MS);
         WaitForAsyncUtils.waitForFxEvents();
     }

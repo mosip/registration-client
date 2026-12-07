@@ -19,7 +19,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.image.ImageView;
 import registrationtest.controls.Buttons;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
 import registrationtest.utility.WaitsUtil;
@@ -678,7 +677,6 @@ public class BiometricUploadPage {
 			listException = new ArrayList<>();
 		}
 
-		ExtentReportUtil.test1.info("Verifying biometric data retained on biometric page for field " + bioFieldId);
 		scrollBiometricModalityListToTop();
 
 		try {
@@ -704,7 +702,6 @@ public class BiometricUploadPage {
 			if (!listException.isEmpty()) {
 				verifyModalityCaptureStatus(bioFieldId, EXCEPTION_PHOTO, "Exception photo", false);
 			}
-			ExtentReportUtil.test1.info("Biometric data and exception photo retained on biometric page");
 		} catch (IOException e) {
 			logger.error("Failed to verify retained biometric data", e);
 			throw new AssertionError("Failed to verify retained biometric data", e);
@@ -786,7 +783,6 @@ public class BiometricUploadPage {
 		boolean retained = exceptionOnly ? hasRetainedExceptionSelection(modality)
 				: hasCapturedScore(bioFieldId, modalitySelector, completionMark);
 		assertTrue(retained, description + " not retained on biometric page after document navigation");
-		ExtentReportUtil.test1.info(description + " verified on biometric page");
 	}
 
 	/**
@@ -853,17 +849,12 @@ public class BiometricUploadPage {
 	 * Verifies that introducer biometrics shows FP, Iris, and Face options without exception photo.
 	 */
 	public void verifyIntroducerBioOptions(String bioFieldId) {
-		ExtentReportUtil.test1.info(
-				"Verifying introducer biometrics options for field " + bioFieldId
-						+ " (FP, Iris, Face without exception photo)");
 		verifyModalityOptionVisible(bioFieldId, IRIS_DOUBLE, "Introducer iris");
 		verifyModalityOptionVisible(bioFieldId, FINGERPRINT_SLAB_RIGHT, "Introducer right hand fingerprints");
 		verifyModalityOptionVisible(bioFieldId, FINGERPRINT_SLAB_LEFT, "Introducer left hand fingerprints");
 		verifyModalityOptionVisible(bioFieldId, FINGERPRINT_SLAB_THUMBS, "Introducer thumb fingerprints");
 		verifyModalityOptionVisible(bioFieldId, FACE, "Introducer face");
 		verifyExceptionPhotoNotVisible(bioFieldId);
-		ExtentReportUtil.test1.info(
-				"Introducer biometrics options verified: FP, Iris and Face available; exception photo not shown");
 	}
 
 	private void verifyModalityOptionVisible(String bioFieldId, String modality, String description) {
@@ -871,7 +862,6 @@ public class BiometricUploadPage {
 		Optional<Node> node = robot.lookup(buttonId).tryQuery();
 		assertTrue(node.isPresent() && node.get().isVisible(),
 				description + " option should be visible for introducer biometrics");
-		ExtentReportUtil.test1.info(description + " option verified for introducer");
 	}
 
 	private void verifyExceptionPhotoNotVisible(String bioFieldId) {

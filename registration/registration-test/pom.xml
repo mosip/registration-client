@@ -52,11 +52,6 @@
          <version>1.4.14</version>
       </dependency>
       <dependency>
-         <groupId>com.aventstack</groupId>
-         <artifactId>extentreports</artifactId>
-         <version>3.1.5</version>
-      </dependency>
-      <dependency>
          <groupId>io.mosip.registration</groupId>
          <artifactId>registration-client</artifactId>
          <version>${mosip.registration.client.version}</version>
@@ -141,6 +136,13 @@
                <artifactId>mock-mds</artifactId>
             </exclusion>
          </exclusions>
+      </dependency>
+      <!-- Compile-only. EmailableReport runs from setuplib, not from lib/. -->
+      <dependency>
+         <groupId>org.testng</groupId>
+         <artifactId>testng</artifactId>
+         <version>7.11.0</version>
+         <scope>provided</scope>
       </dependency>
    </dependencies>
    <build>
