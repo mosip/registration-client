@@ -30,6 +30,27 @@ public final class StepDescriptions {
         if (lower.startsWith("result:")) {
             return "Scenario finished. " + message.substring(message.indexOf(':') + 1).trim();
         }
+        if (lower.contains("created preregistrationid")) {
+            return "Created a Pre-Registration application through the API to use on the demographic page.";
+        }
+        if (lower.contains("pre-registration data fetched")) {
+            return "Entered the Pre-Registration ID on the demographic page and fetched the applicant data.";
+        }
+        if (lower.contains("fetchpreregistrationdata")) {
+            return "Started fetching the Pre-Registration application on the demographic page.";
+        }
+        if (lower.contains("pre-registration creation failed")) {
+            return "Creating the Pre-Registration application through the API failed.";
+        }
+        if (lower.contains("uploading poe document")) {
+            return "Uploaded a proof of exception document.";
+        }
+        if (lower.contains("deleting poe document")) {
+            return "Deleted the uploaded proof of exception document.";
+        }
+        if (lower.contains("biometrics retained")) {
+            return "Went back to the biometric screen and confirmed the captured biometrics were kept.";
+        }
         if (lower.contains("sync completed")) {
             return "Master data sync finished and the success alert was dismissed.";
         }

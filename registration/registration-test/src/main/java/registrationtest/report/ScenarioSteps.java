@@ -26,7 +26,7 @@ public final class ScenarioSteps {
             "^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2},\\d{3}) (INFO|ERROR) \\[[^\\]]+\\] (\\S+) : (.*)$");
     private static final Pattern KEEP = Pattern.compile(
             "click|setUser|setPassword|setText|ERROR|Exception|Sync|RID|Result:|Scenario|alert|onboard"
-                    + "|password authentication|FATAL|screenshot",
+                    + "|password authentication|FATAL|screenshot|POE document|preRegistrationId|biometrics retained",
             Pattern.CASE_INSENSITIVE);
     private static final List<String> NOISE = List.of("Constructor", "Order1", "Order2", "Order3", "Order4",
             "Order5", "jsonFromSchema", "readJsonFileText");
