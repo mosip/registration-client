@@ -11,7 +11,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Listeners;
 import org.testng.annotations.Test;
 
-import io.mosip.testrig.apirig.report.UiAutomationReportSupport;
+import io.mosip.testrig.uitestrig.reporting.UiAutomationReportSupport;
 
 /**
  * Replays recorded registration scenarios as TestNG results so

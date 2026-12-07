@@ -137,6 +137,19 @@
             </exclusion>
          </exclusions>
       </dependency>
+      <!-- Report helpers only. apitest-commons stays the direct dependency above, so it is not pulled twice. -->
+      <dependency>
+         <groupId>io.mosip.testrig.uitestrig</groupId>
+         <artifactId>uitest-commons</artifactId>
+         <version>1.0.0-SNAPSHOT</version>
+         <scope>provided</scope>
+         <exclusions>
+            <exclusion>
+               <groupId>*</groupId>
+               <artifactId>*</artifactId>
+            </exclusion>
+         </exclusions>
+      </dependency>
       <!-- Compile-only. EmailableReport runs from setuplib, not from lib/. -->
       <dependency>
          <groupId>org.testng</groupId>
@@ -329,6 +342,17 @@
             </exclusions>
         </dependency>
         <!-- setup classpath is setuplib-only (no lib/testlib — Groovy 3 clash); logging must live here. -->
+        <dependency>
+            <groupId>io.mosip.testrig.uitestrig</groupId>
+            <artifactId>uitest-commons</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
