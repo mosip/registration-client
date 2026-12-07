@@ -118,11 +118,6 @@ public class DaoConfig extends HibernateDaoConfig {
 			keys.keySet().forEach( k -> {
 				applicationContext.getApplicationMap().put((String) k, keys.get(k));
 			});
-			// Test and packaged runs pass -Dmosip.hostname. The classpath default is dev.mosip.net.
-			String hostnameOverride = System.getProperty("mosip.hostname");
-			if (hostnameOverride != null && !hostnameOverride.isBlank()) {
-				applicationContext.getApplicationMap().put("mosip.hostname", hostnameOverride.trim());
-			}
 
 		} catch (Exception e) {
 			LOGGER.error(LOGGER_CLASS_NAME, APPLICATION_NAME, APPLICATION_ID,
