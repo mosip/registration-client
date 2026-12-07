@@ -8,12 +8,10 @@ import org.json.JSONObject;
 import org.springframework.context.ApplicationContext;
 import org.testfx.api.FxRobot;
 
-import com.aventstack.extentreports.Status;
 
 import javafx.stage.Stage;
 import registrationtest.api.AdditionalInfoRequestClient;
 import registrationtest.pojo.output.RID;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.PropertiesUtil;
 
 /**
@@ -59,8 +57,6 @@ public final class BioCorrectionSeed {
         long waitSeconds = Long.parseLong(valueOrDefault("bioCorrection.requestWaitSeconds", "1800"));
         String requestId = AdditionalInfoRequestClient.waitForRequestId(seedRid.rid.trim(), PROCESS, waitSeconds);
         logger.info("{} request {} created for {}", PROCESS, requestId, seedRid.rid);
-        ExtentReportUtil.test1.log(Status.INFO, PROCESS + " request created by server: " + requestId);
-        ExtentReportUtil.reports.flush();
 
         identity.put("additionalInfoRequestId", requestId);
         return root.toString();

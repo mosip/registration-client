@@ -2,14 +2,12 @@
 package registrationtest.testcases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import java.io.IOException;
 import java.util.List;
 
 import org.springframework.context.ApplicationContext;
 import org.testfx.api.FxRobot;
 import org.testfx.api.FxRobotContext;
 
-import com.aventstack.extentreports.Status;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -28,7 +26,6 @@ import registrationtest.pages.WebViewDocument;
 import registrationtest.pojo.output.*;
 import registrationtest.pojo.schema.Root;
 import registrationtest.pojo.schema.Schema;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
 import registrationtest.utility.RobotActions;
@@ -78,8 +75,6 @@ public class LostReg {
 
         try {
             logger.info("Lost UIN Scenario : " + flow + " FileName : " + fileName);
-            ExtentReportUtil.test1 = ExtentReportUtil.reports
-                    .createTest("Lost UIN Scenario : " + flow + " FileName : " + fileName);
 
             loginPage = new LoginPage(robot);
             buttons = new Buttons(robot);
@@ -107,7 +102,6 @@ public class LostReg {
             homePage = loginPage.setPassword(loginPwd);
             // New Registration
             homePage.clickHomeImg();
-            ExtentReportUtil.test1.info("Operator Logs in");
             if (PropertiesUtil.getKeyValue("sync").equals("Y"))
                 homePage.clickSynchronizeData();
 
@@ -129,10 +123,7 @@ public class LostReg {
             buttons.clickNextBtn();
 
             if (!rid1.rid.trim().isEmpty()) {
-                ExtentReportUtil.test1.info("Demo, Doc, Bio - Done");
-                ExtentReportUtil.test1.info("Preview done");
             } else {
-                ExtentReportUtil.test1.info("Preview not valid");
             }
             /**
              * Authentication enter password Click Continue
@@ -181,10 +172,8 @@ public class LostReg {
             homePage.clickHomeImg();
 
             if (!rid2.rid.trim().isEmpty()) {
-                ExtentReportUtil.test1.info("Approve Packet done");
                 assertEquals(rid1.getRid(), rid2.getRid());
             } else {
-                ExtentReportUtil.step5.log(Status.FAIL, "Approve Packet valid");
 
             }
 
@@ -200,7 +189,6 @@ public class LostReg {
                  * Verify Success Upload
                  */
                 result = uploadPacketPage.verifyPacketUpload(rid1.getRid().trim());
-                ExtentReportUtil.test1.info("Upload Packet done");
             } else if (PropertiesUtil.getKeyValue("upload").equals("N")) {
                 result = true;
             }
@@ -210,13 +198,6 @@ public class LostReg {
         } catch (Exception | AssertionError e) {
 
             logger.error("", e);
-
-            try {
-                ExtentReportUtil.test1.addScreenCaptureFromPath(WaitsUtil.capture());
-            } catch (IOException e1) {
-
-                logger.error("", e1);
-            }
 
         }
         try {
@@ -234,17 +215,10 @@ public class LostReg {
         }
 
         if (result == true) {
-            ExtentReportUtil.test1.log(Status.PASS,
-                    "TESTCASE PASS\n" + "[Appid=" + rid1.rid + "] [RID=" + rid1.appidrid + "] [DATE TIME="
-                            + rid1.ridDateTime + "] [ENVIRONMENT=" + System.getProperty("mosip.hostname") + "]");
-            ExtentReportUtil.test1.info("Approve Packet Details Below" + rid2.getWebViewAck());
         } else {
-            ExtentReportUtil.test1.log(Status.FAIL, "TESTCASE FAIL");
 
         }
 
-        ExtentReportUtil.test1.info("Test Data Below" + jsonContent);
-        ExtentReportUtil.reports.flush();
 
         return rid1;
     }

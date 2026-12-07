@@ -9,7 +9,6 @@ import org.testfx.util.WaitForAsyncUtils;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.WaitsUtil;
 
 public class EodApprovalPage {
@@ -62,7 +61,6 @@ public class EodApprovalPage {
         String html = readWebViewHtml();
         assertNotNull(html, "Pending Approval application details not displayed");
         assertTrue(!html.isBlank(), "Pending Approval WebView content is empty");
-        ExtentReportUtil.test1.info("Pending Approval application details WebView loaded");
     }
 
     public void clickOnApprovalBtn() {
@@ -104,19 +102,16 @@ public class EodApprovalPage {
 
     public void verifyRejectMarkDisplayed() {
         waitsUtil.waitForNode(rejectionBtn);
-        ExtentReportUtil.test1.info("Reject mark verified beside application in Pending Approval list");
     }
 
     public void verifyApproveMarkDisplayed() {
         waitsUtil.waitForNode(approvalBtn);
-        ExtentReportUtil.test1.info("Approve mark verified beside application in Pending Approval list");
     }
 
     public void verifyApplicationInPendingApproval() {
         waitsUtil.assertNodeEnabled(approvalBtn);
         waitsUtil.assertNodeEnabled(rejectionBtn);
         verifyApplicationDetailsVisible();
-        ExtentReportUtil.test1.info("Application is still available in Pending Approval list");
     }
 
     public void verifyApplicationNotInPendingApproval(String applicationId) {
@@ -124,7 +119,6 @@ public class EodApprovalPage {
         enterFilterDetails(applicationId);
         waitsUtil.assertNodeDisabled(approvalBtn);
         waitsUtil.assertNodeDisabled(rejectionBtn);
-        ExtentReportUtil.test1.info("Application removed from Pending Approval list: " + applicationId);
     }
 
     public AuthenticationPage clickOnAuthenticateBtn() {

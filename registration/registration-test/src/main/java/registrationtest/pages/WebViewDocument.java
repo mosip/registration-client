@@ -27,7 +27,6 @@ import javafx.stage.Stage;
 import registrationtest.controls.Alerts;
 import registrationtest.controls.Buttons;
 import registrationtest.pojo.output.RID;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.RobotActions;
 import registrationtest.utility.WaitsUtil;
@@ -144,16 +143,11 @@ public class WebViewDocument {
         alerts = new Alerts(robot);
         robotActions = new RobotActions(robot);
 
-        ExtentReportUtil.test1.info("Verify Print option on Acknowledgement screen");
         clickPrintAndVerifySuccess();
-        ExtentReportUtil.test1.pass("Acknowledgement print initiated successfully");
 
-        ExtentReportUtil.test1.info("Verify acknowledgement reprint via Print option");
         for (int attempt = 2; attempt <= 3; attempt++) {
-            ExtentReportUtil.test1.info("Acknowledgement reprint attempt " + attempt);
             clickPrintAndVerifySuccess();
         }
-        ExtentReportUtil.test1.pass("Acknowledgement reprint verified for multiple attempts");
     }
 
     private void clickPrintAndVerifySuccess() {
@@ -179,7 +173,6 @@ public class WebViewDocument {
         String html = getPreviewHtml();
         assertNotNull(html, "Preview HTML content is empty");
 
-        ExtentReportUtil.test1.info("Verify preview screen checks: " + previewChecks);
         for (String check : previewChecks) {
             if (!isPreviewCheckApplicable(check, jsonContent, process, ageGroup)) {
                 logger.info("Skipping non-applicable preview check: {}", check);
@@ -187,7 +180,6 @@ public class WebViewDocument {
             }
             runPreviewCheck(check, html, jsonContent, process, ageGroup, rid);
         }
-        ExtentReportUtil.test1.pass("Preview screen verification passed");
     }
 
     public void verifyAcknowledgementScreen(String jsonContent, String process, String ageGroup, RID rid) {
@@ -202,7 +194,6 @@ public class WebViewDocument {
         }
         assertNotNull(html, "Acknowledgement HTML content is empty");
 
-        ExtentReportUtil.test1.info("Verify acknowledgement slip checks: " + ackChecks);
         for (String check : ackChecks) {
             if (!isAckCheckApplicable(check, jsonContent, process, ageGroup)) {
                 logger.info("Skipping non-applicable acknowledgement check: {}", check);
@@ -210,7 +201,6 @@ public class WebViewDocument {
             }
             runAckCheck(check, html, jsonContent, process, ageGroup, rid);
         }
-        ExtentReportUtil.test1.pass("Acknowledgement slip verification passed");
     }
 
     public void verifyEodApplicationDetails(String jsonContent, String process, String ageGroup, RID rid,
@@ -222,7 +212,6 @@ public class WebViewDocument {
         String html = getAckHtml();
         assertNotNull(html, "Pending Approval application details HTML content is empty");
 
-        ExtentReportUtil.test1.info("Verify Pending Approval application details: " + viewTests);
         for (String check : viewTests) {
             if (!isEodCheckApplicable(check, jsonContent, process, ageGroup)) {
                 logger.info("Skipping non-applicable Pending Approval check: {}", check);
@@ -230,7 +219,6 @@ public class WebViewDocument {
             }
             runEodCheck(check, html, jsonContent, process, ageGroup, rid);
         }
-        ExtentReportUtil.test1.pass("Pending Approval application details verification passed");
     }
 
     private boolean isEodCheckApplicable(String check, String jsonContent, String process, String ageGroup) {
@@ -267,7 +255,6 @@ public class WebViewDocument {
                 "Date of birth not displayed in Pending Approval details");
         verifyDemoFieldIfPresent(html, jsonContent, "firstName", "First name");
         verifyDemoFieldIfPresent(html, jsonContent, "lastName", "Last name");
-        ExtentReportUtil.test1.info("Pending Approval demographic details verified");
     }
 
     private void verifyDemoFieldIfPresent(String html, String jsonContent, String field, String label) {
@@ -275,7 +262,6 @@ public class WebViewDocument {
             LinkedHashMap<String, String> values = JsonUtil.JsonObjSimpleParsing(jsonContent, field);
             String engValue = values.get("eng");
             if (engValue != null && !engValue.isBlank() && stripHtml(html).contains(engValue)) {
-                ExtentReportUtil.test1.info(label + " verified in Pending Approval details");
             }
         } catch (Exception e) {
             logger.debug("Optional demographic field {} not verified: {}", field, e.getMessage());
@@ -286,7 +272,6 @@ public class WebViewDocument {
         assertTrue(hasBiometricImage(html) || html.toLowerCase().contains("biometric")
                         || html.toLowerCase().contains("authentication"),
                 "Authentication biometric details not displayed in Pending Approval view");
-        ExtentReportUtil.test1.info("Authentication biometric section verified in Pending Approval details");
     }
 
     private List<String> resolveAckChecks(String jsonContent, String process, String ageGroup) {
@@ -444,7 +429,6 @@ public class WebViewDocument {
     private void verifyQrCode(String html) {
         assertTrue(html.contains("data:image/png") || html.toLowerCase().contains("qr"),
                 "QR code not displayed on acknowledgement slip");
-        ExtentReportUtil.test1.info("QR code verified on acknowledgement slip");
     }
 
     private void verifyDateTime(RID rid, String html) {
@@ -460,7 +444,6 @@ public class WebViewDocument {
             return;
         }
         assertTrue(stripHtml(html).toLowerCase().contains("uin"), "UIN not displayed on acknowledgement slip");
-        ExtentReportUtil.test1.info("UIN section verified on acknowledgement slip");
     }
 
     private void verifyBioExceptions(String html, String jsonContent) {
@@ -471,7 +454,6 @@ public class WebViewDocument {
             assertTrue(html.contains("data:image") || html.toLowerCase().contains("exception")
                     || html.toLowerCase().contains("cross"),
                     "Biometric exceptions not displayed");
-            ExtentReportUtil.test1.info("Biometric exceptions verified: " + exceptionAttributes);
         } catch (Exception e) {
             logger.error("Failed to verify biometric exceptions", e);
             throw new AssertionError("Biometric exception verification failed", e);
@@ -676,7 +658,6 @@ public class WebViewDocument {
 
         assertTrue(plainText.contains(applicationId.trim()) || plainText.contains(requestId.trim()),
                 "Additional Info Request ID not found in preview. Expected application id: " + applicationId);
-        ExtentReportUtil.test1.info("Additional Info Request ID verified on preview: " + applicationId);
     }
 
     private void verifyDemographics(String html, String jsonContent, String process) {
@@ -703,7 +684,6 @@ public class WebViewDocument {
             verified = true;
         }
         if (!verified) {
-            ExtentReportUtil.test1.info("No updated name/gender/location fields to verify on preview: " + updated);
         }
     }
 
@@ -754,7 +734,6 @@ public class WebViewDocument {
                 List<String> missingDocs = new ArrayList<>();
                 for (String docType : uploadedDocs) {
                     if (html.contains(docType) || hasDocumentLabel(html, jsonContent, docType)) {
-                        ExtentReportUtil.test1.info("Document verified on preview: " + docType);
                     } else {
                         logger.info("Document type not visible on preview: {}", docType);
                         missingDocs.add(docType);
@@ -797,7 +776,6 @@ public class WebViewDocument {
             LinkedHashMap<String, String> values = JsonUtil.JsonObjSimpleParsing(jsonContent, field);
             for (String value : values.values()) {
                 if (value != null && !value.isBlank() && stripHtml(html).contains(value)) {
-                    ExtentReportUtil.test1.info(label + " verified on preview");
                     return;
                 }
             }
@@ -836,13 +814,11 @@ public class WebViewDocument {
         String plainText = stripHtml(html).toLowerCase();
         assertTrue(!plainText.contains("proof of exception"),
                 "POE document should not be displayed on preview when not uploaded");
-        ExtentReportUtil.test1.info("Verified POE document is not shown on preview");
     }
 
     private void verifyApplicantBiometrics(String html) {
         assertTrue(hasBiometricImage(html) || html.toLowerCase().contains("biometric"),
                 "Applicant biometric details not displayed on preview");
-        ExtentReportUtil.test1.info("Applicant biometric details verified on preview");
     }
 
     private void verifyFaceBiometric(String html, String jsonContent) {
@@ -854,7 +830,6 @@ public class WebViewDocument {
         } catch (Exception e) {
             logger.warn("Could not verify infant bio attributes from JSON", e);
         }
-        ExtentReportUtil.test1.info("Infant face biometric verified on preview");
     }
 
     private void verifyAuthBiometrics(String html, String jsonContent) {
@@ -866,7 +841,6 @@ public class WebViewDocument {
                             || hasBiometricImage(html),
                             "Auth biometric not found on preview: " + attribute);
                 }
-                ExtentReportUtil.test1.info("Auth biometrics verified on preview: " + authAttributes);
             }
         } catch (Exception e) {
             logger.error("Failed to verify auth biometrics on preview", e);
@@ -901,8 +875,6 @@ public class WebViewDocument {
         String age = JsonUtil.getOptionalIdentityValue(jsonContent, "ageGroup", "");
         if (!lowerHtml.contains("introducer") && !"INFANT".equalsIgnoreCase(age)) {
             // Schemas such as dev2 ask for an introducer only for INFANT; a MINOR packet then has none
-            ExtentReportUtil.test1.info("No introducer section on preview for " + age
-                    + "; the schema does not collect an introducer for this age group");
             return;
         }
         assertTrue(lowerHtml.contains("introducer"), "Introducer section not displayed on preview");
@@ -911,10 +883,10 @@ public class WebViewDocument {
                 || lowerHtml.contains(v.toLowerCase())).findFirst().orElse(null);
         // Some preview templates print only the introducer biometrics, not the introducer name/UIN/RID
         if (shown != null) {
-            ExtentReportUtil.test1.info("Introducer details verified on preview: " + shown);
+            logger.info("Introducer details verified on preview: {}", shown);
         } else {
-            ExtentReportUtil.test1.info("Introducer section verified on preview; template does not print "
-                    + "introducer name/UIN/RID " + expected);
+            logger.info("Introducer section verified on preview; template does not print introducer name/UIN/RID {}",
+                    expected);
         }
     }
 
@@ -930,7 +902,6 @@ public class WebViewDocument {
             found = containsAsPrefix(plainText, value.trim());
         }
         assertTrue(found, description + " not found in preview. Expected: " + value);
-        ExtentReportUtil.test1.info(description + " verified on preview");
     }
 
     private boolean containsAsPrefix(String plainText, String value) {
@@ -984,18 +955,14 @@ public class WebViewDocument {
 
         assertTrue(Boolean.TRUE.equals(readOnlyRef.get()),
                 "Preview screen should not allow editing captured data");
-        ExtentReportUtil.test1.info("Preview screen is read-only");
     }
 
     private void verifyBackNavigationAllowsEdit() {
-        ExtentReportUtil.test1.info("Verify back navigation from preview allows editing on previous screen");
         navigateToPreviousRegistrationScreen();
         assertTrue(isPreviousScreenEditable(), "Previous screen should allow data editing");
-        ExtentReportUtil.test1.info("Previous screen is editable after navigating back from preview");
 
         buttons.clickNextBtn();
         waitsUtil.waitForNodePresent(webView);
-        ExtentReportUtil.test1.info("Navigated back to preview screen successfully");
     }
 
     private void navigateToPreviousRegistrationScreen() {

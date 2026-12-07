@@ -11,11 +11,11 @@ import io.mosip.registration.controller.ClientApplication;
 import io.mosip.registration.preloader.ClientPreLoader;
 import org.apache.commons.io.IOUtils;
 import org.testfx.api.FxRobot;
-import com.aventstack.extentreports.Status;
 import registrationtest.pojo.output.RID;
+import registrationtest.report.EmailableReportProcess;
+import registrationtest.report.ScenarioResults;
 import registrationtest.testcases.*;
 import registrationtest.utility.DateUtil;
-import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.HeadlessMode;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
@@ -57,7 +57,7 @@ public class RegistrationMain {
 
                     robot = new FxRobot();
                     keepClientInFront(ClientApplication.getPrimaryStage());
-                    ExtentReportUtil.ExtentSetting();
+                    ScenarioResults.begin();
 
                     LinkedHashMap<String, String> map = readJsonFileText(
                             readFolderJsonList(PropertiesUtil.getKeyValue("datadir")));
@@ -72,6 +72,9 @@ public class RegistrationMain {
                     Set<String> fileNameSet = map.keySet();
                     for (String fileName : fileNameSet) {
                         String jsonContent=null,process = null;
+                        long started = System.currentTimeMillis();
+                        String status = "PASS";
+                        String detail = "";
                        
                             jsonContent = map.get(fileName);
                              process = PropertiesUtil.getKeyValue("process");
@@ -87,8 +90,10 @@ public class RegistrationMain {
                                         fileName, ClientApplication.getApplicationContext());
                                 if (rid1 != null) {
                                     logger.info("RID RESULTS-" + rid1.result + "\t" + rid1.ridDateTime + "\t" + rid1.rid);
+                                } else {
+                                    status = "FAIL";
+                                    detail = "No RID";
                                 }
-                                ExtentReportUtil.reports.flush();
                                 break;
                             case "Lost":
                                 rid2 = null;
@@ -98,8 +103,10 @@ public class RegistrationMain {
                                         fileName, ClientApplication.getApplicationContext());
                                 if (rid2 != null) {
                                     logger.info("RID RESULTS-" + rid2.result + "\t" + rid2.ridDateTime + "\t" + rid2.rid);
+                                } else {
+                                    status = "FAIL";
+                                    detail = "No RID";
                                 }
-                                ExtentReportUtil.reports.flush();
                                 break;
                             case "Update":
                                 rid5 = null;
@@ -109,8 +116,10 @@ public class RegistrationMain {
                                         fileName, ClientApplication.getApplicationContext());
                                 if (rid5 != null) {
                                     logger.info("RID RESULTS-" + rid5.result + "\t" + rid5.ridDateTime + "\t" + rid5.rid);
+                                } else {
+                                    status = "FAIL";
+                                    detail = "No RID";
                                 }
-                                ExtentReportUtil.reports.flush();
                                 break;
                             case "bioCorrection":
                                 rid1 = null;
@@ -121,11 +130,8 @@ public class RegistrationMain {
                                             jsonContent, fileName, ClientApplication.getApplicationContext());
                                 } catch (Exception e) {
                                     logger.error("BIOMETRIC_CORRECTION request could not be prepared", e);
-                                    ExtentReportUtil.test1 = ExtentReportUtil.reports.createTest(
-                                            "New Registration Scenario : " + process + " FileName : " + fileName);
-                                    ExtentReportUtil.test1.log(Status.FAIL,
-                                            "BIOMETRIC_CORRECTION request could not be prepared: " + e.getMessage());
-                                    ExtentReportUtil.reports.flush();
+                                    status = "FAIL";
+                                    detail = e.getMessage();
                                     break;
                                 }
                                 rid1 = bioCorrection.bioCorrection(robot, operatorId, operatorPwd, supervisorId,
@@ -133,54 +139,60 @@ public class RegistrationMain {
                                         fileName, ClientApplication.getApplicationContext());
                                 if (rid1 != null) {
                                     logger.info("RID RESULTS-" + rid1.result + "\t" + rid1.ridDateTime + "\t" + rid1.rid);
+                                } else if (!"FAIL".equals(status)) {
+                                    status = "FAIL";
+                                    detail = "No RID";
                                 }
-                                ExtentReportUtil.reports.flush();
                                 break;
                             case "InitialLaunch":
                                 Boolean flag = false;
                                 flag = loginNewRegLogout.initialRegclientSet(robot, operatorId, operatorPwd,fileName,
                                         ClientApplication.getPrimaryStage());
                                 logger.info("Operator Onboarding status=" + flag);
-                                ExtentReportUtil.reports.flush();
+                                if (!Boolean.TRUE.equals(flag)) {
+                                    status = "FAIL";
+                                    detail = "Operator onboarding failed";
+                                }
                                 break;
                             case "OperatorOnboard":
                                  loginNewRegLogout.operatorOnboard(robot, operatorId, operatorPwd,jsonContent,fileName,
                                          ClientApplication.getPrimaryStage());
                                 logger.info("Operator Onboarding");
-                                ExtentReportUtil.reports.flush();
                                 break;
                             case "ReviewerOnboard":
                                 
                                 loginNewRegLogout.operatorOnboard(robot, reviewerUserid,
                                         reviewerpwd, jsonContent,fileName,ClientApplication.getPrimaryStage());
                                 logger.info("Operator Onboarding ");
-                                ExtentReportUtil.reports.flush();
                                 break;
                             default:
                                 logger.info("Choose correct process for automation or go with manual flow");
+                                status = "SKIP";
+                                detail = "Unsupported process " + process;
 
                             }
                         } catch (Throwable e) {
 
                             logger.error("", e);
+                            status = "FAIL";
+                            detail = e.toString();
 
-                            ExtentReportUtil.test1.log(Status.FAIL, "TESTCASE FAIL");
-                            ExtentReportUtil.reports.flush();
                             waitsUtil.capture();
                         }
+                        ScenarioResults.record(process + " : " + fileName, status, detail, started,
+                                System.currentTimeMillis());
 
                     }
 
+                    EmailableReportProcess.generate();
                     if (!manualFlag.equalsIgnoreCase("Y"))
                         System.exit(0);
                 } catch (InterruptedException e) {
                     logger.error("", e);
-                    ExtentReportUtil.reports.flush();
                     waitsUtil.capture();
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
                 	logger.error("", e);
-                    ExtentReportUtil.reports.flush();
                     waitsUtil.capture();
 				}
             }
@@ -213,7 +225,7 @@ public class RegistrationMain {
 
 					robot = new FxRobot();
 					keepClientInFront(ClientApplication.getPrimaryStage());
-					ExtentReportUtil.ExtentSetting();
+					ScenarioResults.begin();
 
 					String manualFlag = PropertiesUtil.getKeyValue("manual");
 					if (manualFlag.equalsIgnoreCase("Y")) {
@@ -221,28 +233,34 @@ public class RegistrationMain {
 								ClientApplication.getPrimaryStage(), ClientApplication.getApplicationContext());
 					}
 
+					boolean onboarded = false;
 					try {
 
 						Boolean flag = false;
+						long started = System.currentTimeMillis();
 						flag = loginNewRegLogout.initialRegclientSet(robot, operatorId, operatorPwd, "1initallaunch",
 								ClientApplication.getPrimaryStage());
 						logger.info("Operator Onboarding status=" + flag);
-						ExtentReportUtil.reports.flush();
+						onboarded = Boolean.TRUE.equals(flag);
+						ScenarioResults.record("InitialLaunch : 1initallaunch",
+								onboarded ? "PASS" : "FAIL",
+								onboarded ? "" : "Operator onboarding failed",
+								started, System.currentTimeMillis());
 
 					} catch (Exception e) {
 
 						logger.error("", e);
 
-						ExtentReportUtil.test1.log(Status.FAIL, "TESTCASE FAIL");
-						ExtentReportUtil.reports.flush();
 						waitsUtil.capture();
+						ScenarioResults.record("InitialLaunch : 1initallaunch", "FAIL", e.toString(),
+								System.currentTimeMillis(), System.currentTimeMillis());
 					}
 
+					EmailableReportProcess.generate();
 					if (!manualFlag.equalsIgnoreCase("Y"))
-						System.exit(0);
+						System.exit(onboarded ? 0 : 1);
 				}  catch (Exception e) {
 					logger.error("", e);
-					ExtentReportUtil.reports.flush();
 					waitsUtil.capture();
 				}
 			}
@@ -257,6 +275,10 @@ public class RegistrationMain {
     public static void main(String[] args) {
         try {
             System.setProperty("java.net.useSystemProxies", "true");
+            String hostname = PropertiesUtil.getKeyValue("mosip.hostname");
+            if (hostname != null && !hostname.isBlank()) {
+                System.setProperty("mosip.hostname", hostname.trim());
+            }
             System.setProperty("file.encoding", "UTF-8");
             System.setProperty("derby.ui.codeset", "UTF-8");
             System.setProperty("jdbc.drivers", "org.apache.derby.jdbc.EmbeddedDriver");

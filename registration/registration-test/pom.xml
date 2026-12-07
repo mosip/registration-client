@@ -52,11 +52,6 @@
          <version>1.4.14</version>
       </dependency>
       <dependency>
-         <groupId>com.aventstack</groupId>
-         <artifactId>extentreports</artifactId>
-         <version>3.1.5</version>
-      </dependency>
-      <dependency>
          <groupId>io.mosip.registration</groupId>
          <artifactId>registration-client</artifactId>
          <version>${mosip.registration.client.version}</version>
@@ -141,6 +136,26 @@
                <artifactId>mock-mds</artifactId>
             </exclusion>
          </exclusions>
+      </dependency>
+      <!-- Report helpers only. apitest-commons stays the direct dependency above, so it is not pulled twice. -->
+      <dependency>
+         <groupId>io.mosip.testrig.uitestrig</groupId>
+         <artifactId>uitest-commons</artifactId>
+         <version>1.0.0-SNAPSHOT</version>
+         <scope>provided</scope>
+         <exclusions>
+            <exclusion>
+               <groupId>*</groupId>
+               <artifactId>*</artifactId>
+            </exclusion>
+         </exclusions>
+      </dependency>
+      <!-- Compile-only. EmailableReport runs from setuplib, not from lib/. -->
+      <dependency>
+         <groupId>org.testng</groupId>
+         <artifactId>testng</artifactId>
+         <version>7.11.0</version>
+         <scope>provided</scope>
       </dependency>
    </dependencies>
    <build>
@@ -327,6 +342,17 @@
             </exclusions>
         </dependency>
         <!-- setup classpath is setuplib-only (no lib/testlib — Groovy 3 clash); logging must live here. -->
+        <dependency>
+            <groupId>io.mosip.testrig.uitestrig</groupId>
+            <artifactId>uitest-commons</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
