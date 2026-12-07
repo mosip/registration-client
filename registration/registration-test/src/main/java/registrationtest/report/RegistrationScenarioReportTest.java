@@ -39,7 +39,8 @@ public class RegistrationScenarioReportTest {
                 int split = line.indexOf(' ');
                 String when = split > 0 ? line.substring(0, split) : "";
                 String detail = split > 0 ? line.substring(split + 1) : line;
-                UiAutomationReportSupport.logStep(i + 1, detail, when, screenshotFile(detail));
+                String name = when.isEmpty() ? detail : when + " " + detail;
+                UiAutomationReportSupport.logStep(i + 1, name, StepDescriptions.describe(line), screenshotFile(detail));
             }
         }
         String status = result.optString("status", "PASS");
