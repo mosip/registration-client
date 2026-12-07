@@ -2,9 +2,9 @@ package registrationtest.pages;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
 import java.util.HashMap;
@@ -213,14 +213,11 @@ public class DemographicPage {
          * convert jsonFromSchema intoJava
          */
 
-        try {
-            jsonFromSchema = getProcessSchemaJsonTxt(flow);
-
-            processSchema = JsonUtil.convertJsonintoJava(jsonFromSchema, Root.class);
-
-           // logger.info("Automaiton Script - Printing Input file Json" + JsonIdentity);
-        } catch (Exception e) {
-            logger.error("", e);
+        jsonFromSchema = getProcessSchemaJsonTxt(flow);
+        processSchema = JsonUtil.convertJsonintoJava(jsonFromSchema, Root.class);
+        if (processSchema == null) {
+            throw new IllegalStateException("Process definition could not be read for " + flow
+                    + " from " + schemaJsonFilePath);
         }
 
         /**
@@ -373,6 +370,13 @@ public class DemographicPage {
                 } else {
                     skipPoeOnBiometricScreen();
                 }
+            } else if (hasExceptionPhotoOnBiometricScreen()) {
+                // Lost UIN has no document screen. Proof of a missing biometric is the exception photo
+                // already captured on the biometric screen.
+                if (deleteAfterUpload) {
+                    throw new AssertionError(label + " has an exception photo but no POE document to delete");
+                }
+                skipPoeOnBiometricScreen();
             } else {
                 throw new AssertionError(
                         label + " requires a Documents screen or proofOfException on the biometric screen");
@@ -470,6 +474,19 @@ public class DemographicPage {
         }
         for (Schema field : biometricScreen.getFields()) {
             if (isPoeField(field)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasExceptionPhotoOnBiometricScreen() {
+        Screens biometricScreen = findBiometricScreen();
+        if (biometricScreen == null || biometricScreen.getFields() == null) {
+            return false;
+        }
+        for (Schema field : biometricScreen.getFields()) {
+            if (field.exceptionPhotoRequired) {
                 return true;
             }
         }
@@ -669,18 +686,15 @@ public class DemographicPage {
     }
 
     public String getProcessSchemaJsonTxt(String flow) {
-        String jsonFromSchema = null;
+        Path path = registrationtest.utility.ProcessSchemaUtil.resolveProcessFile(flow);
+        schemaJsonFilePath = path.toString();
         try {
-            // schemaJsonFileVersion=JsonUtil.JsonObjDoubleParsing(JsonIdentity,"IDSchemaVersion");
-
-           // schemaJsonFileVersion = Double.parseDouble(PropertiesUtil.getKeyValue("IDSchemaVersion"));
-            schemaJsonFilePath = System.getProperty("user.dir") + File.separator + flow.toLowerCase() + "Process.json";
-            jsonFromSchema = Files.readString(Paths.get(schemaJsonFilePath));
+            String jsonFromSchema = Files.readString(path);
             logger.info("Automaiton Script - Printing jsonFromSchema" + jsonFromSchema);
-        } catch (Exception e) {
-            logger.error("", e);
+            return jsonFromSchema;
+        } catch (IOException e) {
+            throw new IllegalStateException("Process definition not found: " + path, e);
         }
-        return jsonFromSchema;
     }
 
     /**
@@ -770,15 +784,29 @@ public class DemographicPage {
 
     public void getTextboxKeyValueUpdate(Schema schema, String id, String JsonIdentity, String key, Boolean trans,
             String scenario, String ageGroup) {
-        for (String uinlist : getupdateUINAttributes(JsonIdentity)) {
-            if (schema.getGroup().equals(uinlist)) {
-                if (ageGroup.equalsIgnoreCase("INFANT") || ageGroup.equalsIgnoreCase("MINOR"))
-                    getTextboxKeyValueChild1(schema, id, JsonIdentity, key, schema.isTransliterate(), scenario);
-                else
-                    getTextboxKeyValue(schema, id, JsonIdentity, key, schema.isTransliterate(), scenario);
-
-            }
+        if (isGroupSelectedForUpdate(schema.getGroup(), getupdateUINAttributes(JsonIdentity))) {
+            if (ageGroup.equalsIgnoreCase("INFANT") || ageGroup.equalsIgnoreCase("MINOR"))
+                getTextboxKeyValueChild1(schema, id, JsonIdentity, key, schema.isTransliterate(), scenario);
+            else
+                getTextboxKeyValue(schema, id, JsonIdentity, key, schema.isTransliterate(), scenario);
         }
+    }
+
+    /** FullName and FirstName/LastName are the same update group on schemas that use one or the other. */
+    private boolean isGroupSelectedForUpdate(String group, List<String> updateAttributes) {
+        if (group == null || updateAttributes == null) {
+            return false;
+        }
+        if (updateAttributes.contains(group)) {
+            return true;
+        }
+        if ("FullName".equals(group)) {
+            return updateAttributes.contains("FirstName") || updateAttributes.contains("LastName");
+        }
+        if ("FirstName".equals(group) || "LastName".equals(group)) {
+            return updateAttributes.contains("FullName");
+        }
+        return false;
     }
 
     public void getTextboxKeyValueChild1(Schema schema, String id, String JsonIdentity, String key, Boolean trans,
