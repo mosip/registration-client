@@ -2,6 +2,12 @@ package registrationtest.report;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,13 +40,16 @@ public class RegistrationScenarioReportTest {
     public void scenario(JSONObject result) {
         JSONArray steps = result.optJSONArray("steps");
         if (steps != null) {
+            String day = DAY.format(Instant.ofEpochMilli(result.optLong("start")).atZone(ZoneId.systemDefault()));
+            Set<String> shownMinutes = new HashSet<>();
             for (int i = 0; i < steps.length(); i++) {
                 String line = steps.optString(i);
                 int split = line.indexOf(' ');
                 String when = split > 0 ? line.substring(0, split) : "";
                 String detail = split > 0 ? line.substring(split + 1) : line;
                 String name = when.isEmpty() ? detail : when + " " + detail;
-                UiAutomationReportSupport.logStep(i + 1, name, StepDescriptions.describe(line), screenshotFile(detail));
+                UiAutomationReportSupport.logStep(i + 1, name, StepDescriptions.describe(line),
+                        screenshot(day, when, shownMinutes));
             }
         }
         String status = result.optString("status", "PASS");
@@ -53,14 +62,24 @@ public class RegistrationScenarioReportTest {
         }
     }
 
-    private static String screenshotFile(String detail) {
-        int start = detail.indexOf("snapshot");
-        int end = detail.toLowerCase().indexOf(".jpg");
-        if (start < 0 || end < start) {
+    /**
+     * WaitsUtil.capture writes one snapshot per minute (snapshotyyyyMMddHHmm.jpg). The first step
+     * of each minute gets that image.
+     */
+    private static Path screenshot(String day, String when, Set<String> shownMinutes) {
+        if (when.length() < 5) {
             return null;
         }
-        return detail.substring(start, end + 4);
+        String minute = when.substring(0, 5).replace(":", "");
+        if (!shownMinutes.add(minute)) {
+            return null;
+        }
+        Path file = SNAPSHOTS.resolve("snapshot" + day + minute + ".jpg");
+        return Files.isRegularFile(file) ? file : null;
     }
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final Path SNAPSHOTS = Path.of(System.getProperty("user.dir"), "snapshot");
 
     public static class TimingListener implements org.testng.ITestListener {
         @Override
