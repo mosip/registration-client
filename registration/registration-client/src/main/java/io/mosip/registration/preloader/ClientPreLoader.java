@@ -116,11 +116,19 @@ public class ClientPreLoader extends Preloader {
                 clientSetupValidator.validateBuildSetup();
                 if(clientSetupValidator.isPatch_downloaded()) {
                     restartRequired = true;
-                    throw new RegBaseCheckedException("","New patches downloaded, Kindly restart the client");
+                    // Case A: a lib/ file failed its hash (or was missing) and was restored to .TEMP/;
+                    // run.bat copies it into lib/ on the next start.
+                    for (String file : clientSetupValidator.getRestoredFiles()) {
+                        textArea.appendText(file + " integrity check failed. Restored from server.\n");
+                    }
+                    // Some files may have been restored while others could not be: do not claim a full repair.
+                    throw new RegBaseCheckedException("", clientSetupValidator.isValidationFailed()
+                            ? "Some files could not be restored from the server. Please exit & restart the application to retry."
+                            : "Integrity restored. Please exit & restart the application manually.");
                 }
                 if(clientSetupValidator.isUnknown_jars_found()) {
                     restartRequired = true;
-                    throw new RegBaseCheckedException("","Unrecognized jars found in the classpath, Kindly restart the client");
+                    throw new RegBaseCheckedException("","Unrecognized files were removed from lib. Please exit & restart the application manually.");
                 }
                 else
                     errorsFound = clientSetupValidator.isValidationFailed();

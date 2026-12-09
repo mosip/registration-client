@@ -57,6 +57,25 @@ public class ManifestVerifierTest {
     }
 
     @Test
+    public void javaVersion_readFromMainAttribute() {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.3.0");
+        manifest.getMainAttributes().put(ManifestVerifier.JAVA_VERSION, "21.0.3");
+        assertEquals("21.0.3", ManifestVerifier.getJavaVersion(manifest));
+        assertEquals(21, ManifestVerifier.getJavaMajorVersion(manifest));
+    }
+
+    @Test
+    public void javaVersion_absentOrUnparseable() {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.2.0.2");
+        assertEquals(null, ManifestVerifier.getJavaVersion(manifest));
+        assertEquals(-1, ManifestVerifier.getJavaMajorVersion(manifest));
+        manifest.getMainAttributes().put(ManifestVerifier.JAVA_VERSION, "not-a-version");
+        assertEquals(-1, ManifestVerifier.getJavaMajorVersion(manifest));
+    }
+
+    @Test
     public void getVersion_returnsManifestVersion() throws Exception {
         File manifest = writeManifest("1.3.0", null, null);
         assertEquals("1.3.0", ManifestVerifier.getVersion(manifest));

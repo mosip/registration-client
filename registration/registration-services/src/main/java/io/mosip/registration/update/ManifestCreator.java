@@ -21,12 +21,31 @@ public class ManifestCreator {
     private static final Logger logger = LoggerFactory.getLogger(ManifestCreator.class);
     private static final String MANIFEST_FILE_NAME = "MANIFEST.MF";
     private static final String LIST_MODE = "--list";
+    private static final String JAVA_VERSION_OPTION = "--java-version";
+
+    /**
+     * Main attribute naming the Java runtime this build ships and needs (the {@code JAVA_VERSION} of the
+     * bundled {@code jre/release}, e.g. {@code 21.0.3}). Written into both the root and the lib manifest,
+     * so it is covered by their signatures and travels with every backup of {@code MANIFEST.MF}. Manifests
+     * from releases before 1.3.0 do not have it; for those the runtime is Java 11 by convention.
+     * Read by the launcher ({@code ManifestVerifier.JAVA_VERSION}) and by rollback.exe.
+     */
+    public static final Attributes.Name JAVA_VERSION = new Attributes.Name("Java-Version");
 
     public static void main(String[] args) {
         try {
+            // Optional leading "--java-version <version>", then either mode below.
+            String javaVersion = null;
+            if (args.length > 0 && JAVA_VERSION_OPTION.equals(args[0])) {
+                if (args.length < 2 || args[1].trim().isEmpty()) {
+                    throw new IllegalArgumentException(JAVA_VERSION_OPTION + " needs a value, e.g. 21.0.3");
+                }
+                javaVersion = args[1].trim();
+                args = Arrays.copyOfRange(args, 2, args.length);
+            }
             if (args.length == 0) {
-                throw new IllegalArgumentException(
-                        "Usage: [--list <version> <targetPath> <file1> ...] OR <version> <libraryFolderPath> <targetPath>");
+                throw new IllegalArgumentException("Usage: [--java-version <javaVersion>] "
+                        + "[--list <version> <targetPath> <file1> ...] OR <version> <libraryFolderPath> <targetPath>");
             }
             if (LIST_MODE.equals(args[0])) {
                 // --list <version> <targetPath> <file1> [<file2> ...]
@@ -43,7 +62,7 @@ public class ManifestCreator {
                 for (String path : Arrays.asList(args).subList(3, args.length)) {
                     files.add(new File(path));
                 }
-                createFromFiles(version, new File(targetPath, MANIFEST_FILE_NAME), files);
+                createFromFiles(version, javaVersion, new File(targetPath, MANIFEST_FILE_NAME), files);
             } else {
                 // <version> <libraryFolderPath> <targetPath>
                 if (args.length != 3) {
@@ -52,7 +71,8 @@ public class ManifestCreator {
                 String version = args[0];
                 String libraryFolderPath = args[1];
                 String targetPath = args[2];
-                createFromFolder(version, new File(libraryFolderPath), new File(targetPath, MANIFEST_FILE_NAME));
+                createFromFolder(version, javaVersion, new File(libraryFolderPath),
+                        new File(targetPath, MANIFEST_FILE_NAME));
             }
         } catch (Exception e) {
             // Fail loudly with a non-zero exit so configure.sh (set -e) aborts the build instead of
@@ -68,13 +88,18 @@ public class ManifestCreator {
      * hashes). Used for {@code lib/MANIFEST.MF}, which is bundled inside {@code lib.zip}.
      */
     static void createFromFolder(String version, File libFolder, File targetFile) throws Exception {
+        createFromFolder(version, null, libFolder, targetFile);
+    }
+
+    /** As {@link #createFromFolder(String, File, File)}, also writing {@link #JAVA_VERSION} when given. */
+    static void createFromFolder(String version, String javaVersion, File libFolder, File targetFile)
+            throws Exception {
         if (!(libFolder.exists() && libFolder.isDirectory())) {
             // Throw (not return) so main() exits non-zero and configure.sh (set -e) aborts at the real
             // cause, rather than continuing to sign a MANIFEST.MF that was never written.
             throw new IllegalStateException("Library folder does not exist or is not a directory: " + libFolder);
         }
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, version);
+        Manifest manifest = newManifest(version, javaVersion);
         File[] children = libFolder.listFiles();
         if (children == null) {
             throw new IllegalStateException("Unable to list files in " + libFolder.getPath());
@@ -95,8 +120,13 @@ public class ManifestCreator {
      * produced by other 1.3.0 sub-tasks and not present at the time this runs.
      */
     static void createFromFiles(String version, File targetFile, List<File> files) throws Exception {
-        Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, version);
+        createFromFiles(version, null, targetFile, files);
+    }
+
+    /** As {@link #createFromFiles(String, File, List)}, also writing {@link #JAVA_VERSION} when given. */
+    static void createFromFiles(String version, String javaVersion, File targetFile, List<File> files)
+            throws Exception {
+        Manifest manifest = newManifest(version, javaVersion);
         for (File file : files) {
             if (file.exists() && file.isFile()) {
                 addEntryInManifest(manifest, file);
@@ -105,6 +135,15 @@ public class ManifestCreator {
             }
         }
         write(manifest, targetFile);
+    }
+
+    private static Manifest newManifest(String version, String javaVersion) {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, version);
+        if (javaVersion != null) {
+            manifest.getMainAttributes().put(JAVA_VERSION, javaVersion);
+        }
+        return manifest;
     }
 
     private static void write(Manifest manifest, File targetFile) throws Exception {
