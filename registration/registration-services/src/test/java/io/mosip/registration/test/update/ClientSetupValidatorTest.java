@@ -79,6 +79,11 @@ public class ClientSetupValidatorTest {
 	public void initialize() throws Exception {
 		PowerMockito.mockStatic(ApplicationContext.class, FileUtils.class);
 		PowerMockito.mockStatic(HMACUtils2.class);
+		// ClientSetupValidator keeps these as statics; reset so earlier tests
+		// (or ManifestCreatorTest writing lib/MANIFEST.MF) cannot leak state.
+		ReflectionTestUtils.setField(ClientSetupValidator.class, "unknown_jars_found", false);
+		ReflectionTestUtils.setField(ClientSetupValidator.class, "validation_failed", false);
+		ReflectionTestUtils.setField(ClientSetupValidator.class, "patch_downloaded", false);
 	}
 	
 

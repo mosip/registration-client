@@ -6,6 +6,7 @@ import io.mosip.registration.test.service.PreRegZipHandlingServiceTest;
 import io.mosip.registration.update.ClientIntegrityValidator;
 import io.mosip.registration.update.ClientSetupValidator;
 import io.mosip.registration.update.ManifestCreator;
+import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -16,17 +17,39 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.cert.X509Certificate;
+import java.util.Comparator;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
+import java.util.stream.Stream;
 
 
 @RunWith(MockitoJUnitRunner.class)
 public class ManifestCreatorTest extends ManifestCreator {
 
     private static final String MANIFEST_FILE_NAME = "MANIFEST.MF";
+
+    @After
+    public void cleanupWorkingDirArtifacts() throws IOException {
+        // mainTest copies fixtures into ./lib and ./MANIFEST.MF; remove them so
+        // ClientSetupValidatorTest (static unknown_jars_found) is not polluted.
+        Files.deleteIfExists(Path.of(MANIFEST_FILE_NAME));
+        Path lib = Path.of("lib");
+        if (Files.exists(lib)) {
+            try (Stream<Path> walk = Files.walk(lib)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (IOException ignored) {
+                        // best-effort cleanup for CI isolation
+                    }
+                });
+            }
+        }
+    }
 
     @Test
     public void mainTest() throws Exception {
