@@ -9,6 +9,9 @@ import io.mosip.registration.launcher.common.LauncherLog;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import static io.mosip.registration.launcher.MigrationArtifacts.FILE_MIGRATION_EXE;
 
@@ -53,24 +56,43 @@ public final class MigrationLauncher {
     }
 
     static void launch(File appRoot, Starter starter) throws IOException {
-        File exe = new File(appRoot, FILE_MIGRATION_EXE);
+        launchDetached(appRoot, FILE_MIGRATION_EXE, "cannot start the JRE migration", starter);
+    }
+
+    /**
+     * Starts {@code exeName} from {@code appRoot} as a detached process, passing this JVM's PID with
+     * {@link #WAIT_PID_FLAG} so the exe waits for the JVM to release {@code jre/} and
+     * {@code lib/_launcher.jar}. Shared by {@code migration.exe} and {@code rollback.exe}; the caller
+     * must have verified the binary and must exit the JVM right after.
+     *
+     * @param purpose   what the exe is for, used in the error message when it is missing
+     * @param extraArgs arguments passed before {@code --wait-pid}, e.g. {@code --repair-jre}
+     * @throws IOException if the exe is missing or cannot be started
+     */
+    static void launchDetached(File appRoot, String exeName, String purpose, Starter starter, String... extraArgs)
+            throws IOException {
+        File exe = new File(appRoot, exeName);
         if (!exe.isFile()) {
             throw new IOException(exe.getName() + " not found at the application root ("
-                    + exe.getPath() + ") — cannot start the JRE migration");
+                    + exe.getPath() + ") — " + purpose);
         }
         // Absolute path (not a bare name resolved against PATH) so nothing on PATH can be run instead.
         // Pass our PID: exiting is not instant, and until this JVM has fully terminated Windows keeps
-        // jre/ and lib/_launcher.jar locked, so migration.exe waits for it before touching either.
-        ProcessBuilder pb = new ProcessBuilder(exe.getAbsolutePath(),
-                WAIT_PID_FLAG, Long.toString(ProcessHandle.current().pid()));
+        // jre/ and lib/_launcher.jar locked, so the exe waits for it before touching either.
+        List<String> command = new ArrayList<>();
+        command.add(exe.getAbsolutePath());
+        command.addAll(Arrays.asList(extraArgs));
+        command.add(WAIT_PID_FLAG);
+        command.add(Long.toString(ProcessHandle.current().pid()));
+        ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(appRoot);
-        // migration.exe is a windowsgui binary that shows its own dialogs; discard any stray stream
+        // The exes are windowsgui binaries that show their own dialogs; discard any stray stream
         // output rather than piping it into unread buffers we abandon at JVM exit.
         pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
         pb.redirectError(ProcessBuilder.Redirect.DISCARD);
         // Do NOT waitFor: the process must outlive this JVM. On Windows a child started here keeps
-        // running after the parent exits, so the migration proceeds once the JVM releases jre/.
+        // running after the parent exits, so the exe proceeds once the JVM releases jre/.
         starter.start(pb);
-        LOGGER.info("Launched {} — exiting so the JVM releases jre/ for the swap", exe.getName());
+        LOGGER.info("Launched {} — exiting so the JVM releases jre/", exe.getName());
     }
 }

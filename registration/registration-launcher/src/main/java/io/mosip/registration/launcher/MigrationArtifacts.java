@@ -25,6 +25,9 @@ public final class MigrationArtifacts {
     public static final String DIR_ARTIFACTS = ".artifacts";
     public static final String DIR_TEMP = ".TEMP";
     public static final String DIR_LIB = "lib";
+    public static final String DIR_JRE = "jre";
+    /** Backup of the Java 11 {@code jre/} made by {@code migration.exe}; only {@code rollback.exe} reads it. */
+    public static final String DIR_JRE11_BACKUP = "jre11";
     public static final String DIR_JRE21_TEMP = "jre21_temp";
     /**
      * Scratch directory jre21.zip is unzipped into, renamed to {@link #DIR_JRE21_TEMP} only once the
@@ -52,4 +55,9 @@ public final class MigrationArtifacts {
     public static final String FILE_MIGRATION_EXE = "migration.exe";
     public static final String FILE_ROLLBACK_EXE = "rollback.exe";
     public static final String FILE_LAUNCHER = "_launcher.jar";
+    /**
+     * Written by the client ({@code StartupVerifiedMarker}) once its login screen has loaded; holds the
+     * version it started on. Gates the removal of {@link #DIR_JRE11_BACKUP}.
+     */
+    public static final String FILE_STARTUP_VERIFIED = ".startup-verified";
 }
