@@ -57,6 +57,10 @@ public final class ApitestCommonsBootstrap {
         System.setProperty("env.keycloak", ConfigManager.getIAMUrl());
         BaseTestCase.currentModule = MODULE;
         BaseTestCase.initialize();
+        // initialize() reloads Kernel.properties from the commons jar. Zone mapping must use
+        // setup.admin.userName / setup.admin.password from the environment.
+        BaseTestCase.kernelAuthLib.props.put("admin_zone_userName", require("setup.admin.userName"));
+        BaseTestCase.kernelAuthLib.props.put("admin_zone_password", require("setup.admin.password"));
 
         AdminTestUtil.init();
         seedLanguageList();
