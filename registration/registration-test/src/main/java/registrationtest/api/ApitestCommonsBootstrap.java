@@ -107,6 +107,10 @@ public final class ApitestCommonsBootstrap {
         copyClasspathResource("config/application.properties", configDir.resolve("application.properties"));
         copyClasspathResource("config/Authorization/zoneMappingRequest.json",
                 authDir.resolve("zoneMappingRequest.json"));
+        // apitest-commons 1.7.0 loads this template before zone-map auth. It is not inside the 1.7.0 jar.
+        copyClasspathResource("config/Authorization/internalAuthRequest.json",
+                authDir.resolve("internalAuthRequest.json"));
+        copyClasspathResource("config/valueMapping.properties", configDir.resolve("valueMapping.properties"));
         // KeycloakUserManager / RestClient may also look for Kernel.properties on disk; ship the jar default.
         copyClasspathResource("config/Kernel.properties", configDir.resolve("Kernel.properties"));
         return resourceRoot;
