@@ -27,6 +27,9 @@ link_dir mockmds /opt/registration-test/mockmds
 if [ ! -d repository_eng ]; then
     cp -a /opt/registration-test/resources/repository_eng repository_eng
 fi
+if [ ! -d testdata ] && [ -d /opt/registration-test/resources/testdata ]; then
+    cp -a /opt/registration-test/resources/testdata testdata
+fi
 
 # The image file is the suite config. A mount at /config replaces it for a local
 # run. Always copy again so a volume left from an older run cannot hide new keys.

@@ -31,7 +31,7 @@ import registrationtest.utility.PropertiesUtil;
  * directly with RestAssured instead of depending on the (very heavy)
  * apitest-commons test-rig library.
  *
- * The identity payload is derived from repository_eng/NewAdult.json's own
+ * The identity payload is derived from testdata/NewAdult.json's own
  * "identity" object (this environment's actual, custom ID schema, already
  * proven to work against this environment's registration flow) rather than
  * fetched live, since this environment's schema is deployment-specific and
@@ -52,7 +52,7 @@ public class PreRegistrationClient {
                     .setParam("http.socket.timeout", TIMEOUT_MS)
                     .setParam("http.connection-manager.timeout", (long) TIMEOUT_MS));
 
-    // Automation/test-data metadata present in repository_eng JSON fixtures that
+    // Automation/test-data metadata present in testdata JSON fixtures that
     // is not part of the actual MOSIP identity schema, plus fields (biometrics,
     // document-proof selections) that pre-registration does not collect.
     private static final Set<String> NON_IDENTITY_KEYS = new HashSet<>(Arrays.asList(
@@ -168,7 +168,7 @@ public class PreRegistrationClient {
         String datadir = require("datadir");
         java.nio.file.Path templateFile = Paths.get(System.getProperty("user.dir") + datadir + "NewAdult.json");
         if (!Files.exists(templateFile)) {
-            // IDE/dev layout: repository_eng/ lives under src/main/resources rather than
+            // IDE/dev layout: testdata/ lives under src/main/resources rather than
             // alongside the built artifact.
             templateFile = Paths.get(
                     System.getProperty("user.dir") + "/src/main/resources" + datadir + "NewAdult.json");

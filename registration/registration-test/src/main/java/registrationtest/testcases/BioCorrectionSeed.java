@@ -8,10 +8,14 @@ import org.json.JSONObject;
 import org.springframework.context.ApplicationContext;
 import org.testfx.api.FxRobot;
 
+import com.aventstack.extentreports.Status;
 
 import javafx.stage.Stage;
 import registrationtest.api.AdditionalInfoRequestClient;
+import registrationtest.api.MockNotificationListener;
 import registrationtest.pojo.output.RID;
+import registrationtest.utility.ExtentReportUtil;
+import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
 
 /**
@@ -47,19 +51,29 @@ public final class BioCorrectionSeed {
             seedIdentity.put("score" + i, lowScore);
         }
 
-        RID seedRid = new NewReg().newRegistration(robot, operatorId, operatorPwd, supervisorId, supervisorPwd,
-                stage, seed.toString(), "New", seedIdentity.optString("ageGroup", "ADULT"),
-                fileName + " (low quality packet for " + PROCESS + ")", context);
-        if (seedRid == null || !Boolean.TRUE.equals(seedRid.result)) {
-            throw new IllegalStateException("Low quality NEW packet for " + PROCESS + " was not uploaded");
+        String phone = JsonUtil.getOptionalIdentityValue(seed.toString(), "phone");
+        String email = JsonUtil.getOptionalIdentityValue(seed.toString(), "email");
+        MockNotificationListener notifications = MockNotificationListener.start();
+        try {
+            RID seedRid = new NewReg().newRegistration(robot, operatorId, operatorPwd, supervisorId, supervisorPwd,
+                    stage, seed.toString(), "New", seedIdentity.optString("ageGroup", "ADULT"),
+                    fileName + " (low quality packet for " + PROCESS + ")", context);
+            if (seedRid == null || !Boolean.TRUE.equals(seedRid.result)) {
+                throw new IllegalStateException("Low quality NEW packet for " + PROCESS + " was not uploaded");
+            }
+
+            long waitSeconds = Long.parseLong(valueOrDefault("bioCorrection.requestWaitSeconds", "1800"));
+            String requestId = AdditionalInfoRequestClient.waitForRequestId(seedRid.rid.trim(), PROCESS, waitSeconds,
+                    notifications, phone, email);
+            logger.info("{} request {} created for {}", PROCESS, requestId, seedRid.rid);
+            ExtentReportUtil.test1.log(Status.INFO, PROCESS + " request created by server: " + requestId);
+            ExtentReportUtil.reports.flush();
+
+            identity.put("additionalInfoRequestId", requestId);
+            return root.toString();
+        } finally {
+            notifications.close();
         }
-
-        long waitSeconds = Long.parseLong(valueOrDefault("bioCorrection.requestWaitSeconds", "1800"));
-        String requestId = AdditionalInfoRequestClient.waitForRequestId(seedRid.rid.trim(), PROCESS, waitSeconds);
-        logger.info("{} request {} created for {}", PROCESS, requestId, seedRid.rid);
-
-        identity.put("additionalInfoRequestId", requestId);
-        return root.toString();
     }
 
     private static String valueOrDefault(String key, String defaultValue) throws Exception {

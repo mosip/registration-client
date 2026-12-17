@@ -228,6 +228,19 @@ public final class MockMdsServer {
     }
 
     private static String javaBinary() {
+        // Prefer the same JVM as the automation process. The packaged utility JRE is Java 11 and
+        // cannot load PKCS12 keystores that use HmacPBESHA256, which makes Mock MDS return "Device not found".
+        String javaHome = System.getProperty("java.home");
+        if (javaHome != null && !javaHome.isBlank()) {
+            Path windows = Paths.get(javaHome, "bin", "java.exe");
+            if (Files.isRegularFile(windows)) {
+                return windows.toString();
+            }
+            Path unix = Paths.get(javaHome, "bin", "java");
+            if (Files.isRegularFile(unix)) {
+                return unix.toString();
+            }
+        }
         Path windows = Paths.get(System.getProperty("user.dir"), "jre", "bin", "java.exe");
         if (Files.isRegularFile(windows)) {
             return windows.toString();

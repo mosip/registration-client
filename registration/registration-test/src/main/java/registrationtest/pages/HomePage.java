@@ -93,11 +93,7 @@ public class HomePage {
     }
 
     public UploadPacketPage clickuploadPacketImageView(Stage applicationPrimaryStage, Scene scene) {
-        try {
-            waitsUtil.clickNodeAssert(uploadPacketImageView);
-        } catch (Exception e) {
-            logger.error("", e);
-        }
+        waitsUtil.clickNodeAssert(uploadPacketImageView);
         return new UploadPacketPage(robot);
     }
 
@@ -153,11 +149,7 @@ public class HomePage {
     }
 
     public EodApprovalPage clickeodApprovalImageView(Stage applicationPrimaryStage, Scene scene) {
-        try {
-            waitsUtil.clickNodeAssert(eodApprovalImageView);
-        } catch (Exception e) {
-            logger.error("", e);
-        }
+        waitsUtil.clickNodeAssert(eodApprovalImageView);
         return new EodApprovalPage(robot);
     }
 

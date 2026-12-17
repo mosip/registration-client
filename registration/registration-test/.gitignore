@@ -1,3 +1,6 @@
+# Local qapla run workspace (utility zip, secrets, assembled run dir)
+qapla-run/
+
 # Runtime artifacts created when the suite or client runs locally
 .mosipkeys/
 mds-certs/
