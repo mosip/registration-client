@@ -360,7 +360,7 @@ public class MosipDeviceSpecificationFactory {
 				return provider.getSpecVersion().equalsIgnoreCase(bioDevice.getSpecVersion())
 						&& provider.isDeviceAvailable(bioDevice);
 			} catch (IOException e) {
-				e.printStackTrace();
+				LOGGER.error("Failed to check whether the device is available", e);
 			}
 			return false;
 		}).findFirst();

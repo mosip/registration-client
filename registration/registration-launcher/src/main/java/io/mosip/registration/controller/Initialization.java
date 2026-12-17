@@ -7,6 +7,7 @@ package io.mosip.registration.controller;
 
 import io.mosip.registration.launcher.IntegrityRestoredException;
 import io.mosip.registration.launcher.JreMigrationStager;
+import io.mosip.registration.launcher.JreRepairLauncher;
 import io.mosip.registration.launcher.JreVersionDetector;
 import io.mosip.registration.launcher.LauncherConfig;
 import io.mosip.registration.launcher.LauncherDialogs;
@@ -15,6 +16,8 @@ import io.mosip.registration.launcher.LibUpdater;
 import io.mosip.registration.launcher.MigrationCleaner;
 import io.mosip.registration.launcher.MigrationLauncher;
 import io.mosip.registration.launcher.NormalStartup;
+import io.mosip.registration.launcher.RollbackLauncher;
+import io.mosip.registration.launcher.RootFileRestorer;
 import io.mosip.registration.launcher.StartupAction;
 import io.mosip.registration.launcher.StartupEvaluator;
 import io.mosip.registration.launcher.common.LauncherLog;
@@ -27,6 +30,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.PublicKey;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.jar.Manifest;
 
@@ -36,7 +40,7 @@ import java.util.jar.Manifest;
  * <p>
  * Kept under the {@code io.mosip.registration.controller} package with the same FQN as the legacy
  * client entry point so the existing {@code run.bat} resolves it from {@code _launcher.jar} during
- * the {@code <1.3.0 -> 1.3.0} transition (classpath order: {@code _launcher.jar} sorts first).
+ * the {@code 1.2.0.2 -> 1.3.0} transition (classpath order: {@code _launcher.jar} sorts first).
  * <p>
  * <b>Constraint:</b> the migration code paths run under the Java 11 JRE and MUST NOT load any class
  * from {@code registration-client.jar} or other Java 21 jars. Normal startup (the Java 21 path) must
@@ -62,6 +66,9 @@ public class Initialization {
     // A detached SHA256withRSA signature is small (RSA-4096 -> 512 bytes); an empty file or anything
     // larger (e.g. an HTML error page) is a malformed signature — a Case C integrity failure.
     private static final long MAX_SIGNATURE_BYTES = 1024L;
+    // Reported when java.version cannot be read or parsed: neither Java 11 nor 21+, so the evaluator
+    // routes it to automatic recovery (rollback.exe) once the root manifest signature has been checked.
+    static final int UNKNOWN_JRE = 0;
 
     // Each Case C repair is attempted at most ONCE per run. Both repair handlers re-enter handle() after
     // re-evaluating, so each can route into the other: guarding only against re-entering itself leaves
@@ -78,10 +85,7 @@ public class Initialization {
         LauncherLog.enableFileLogging();
 
         try {
-            // Detect the JRE inside the try: majorVersion() throws IllegalArgumentException for a
-            // null/blank/unparseable java.version, and that must surface through the operator dialog +
-            // controlled exit below rather than escaping main() as a raw stack trace.
-            int jreMajor = JreVersionDetector.currentMajorVersion();
+            int jreMajor = detectJreMajor();
             LOGGER.info("_launcher.jar starting on JRE major version {}", jreMajor);
 
             PublicKey trustedKey = loadTrustedKey();
@@ -134,7 +138,10 @@ public class Initialization {
                     // than more work here — deferring cleanup until start() returns is not it, since a
                     // client that exits the JVM itself would never reach it.
                     NormalStartup.Launch launch = NormalStartup.prepare();
-                    MigrationCleaner.cleanup(APP_ROOT);
+                    // Case A for root files (AC11): before cleanup, which removes .TEMP.restore/.
+                    restoreRootFiles(evaluation.verifiedRootManifest());
+                    MigrationCleaner.cleanup(APP_ROOT, new File(System.getProperty("java.home")), jreMajor,
+                            ManifestVerifier.getVersion(evaluation.verifiedRootManifest()));
                     launch.start(args);
                 } catch (ReflectiveOperationException | LinkageError e) {
                     LOGGER.error("Failed to launch ClientApplication", e);
@@ -149,10 +156,7 @@ public class Initialization {
                 handleLibUpdate(evaluation.verifiedRootManifest(), jreMajor, trustedKey);
                 break;
             case ABORT_UNSUPPORTED_JRE:
-                LOGGER.error("Unsupported JRE major version {} — cannot upgrade", jreMajor);
-                LauncherDialogs.error("Unsupported Java runtime (version " + jreMajor
-                        + "). Please reinstall the Registration Client.");
-                System.exit(1);
+                handleUnknownJre(evaluation.verifiedRootManifest(), jreMajor);
                 break;
             case ABORT_CORRUPT_LIB_MANIFEST:
                 // lib/MANIFEST.MF present but unreadable — refuse to silently migrate; ask for repair.
@@ -184,6 +188,126 @@ public class Initialization {
                 System.exit(1);
                 break;
         }
+    }
+
+    /**
+     * Reads the major version of the running JRE. A {@code java.version} that cannot be read or parsed
+     * means the JRE in the application root cannot be identified: it is reported as
+     * {@link #UNKNOWN_JRE}, which the evaluator routes to {@link StartupAction#ABORT_UNSUPPORTED_JRE}
+     * (automatic recovery) once the root manifest signature has been checked.
+     */
+    private static int detectJreMajor() {
+        try {
+            return JreVersionDetector.currentMajorVersion();
+        } catch (IllegalArgumentException e) {
+            LOGGER.error("Cannot identify the JRE in the application root (java.version={})",
+                    System.getProperty("java.version"), e);
+            return UNKNOWN_JRE;
+        }
+    }
+
+    /**
+     * The JRE in the application root cannot be identified (design Scenario 3, N7): it is neither Java 11
+     * nor Java 21 or later, or its version cannot be read — typically after {@code migration.exe} was
+     * killed mid-swap. Nothing can run safely on it, so tell the operator and start the recovery, which
+     * shows its own result dialog:
+     * <ul>
+     *   <li>the client has not started on this installation yet ({@code .startup-verified} absent):
+     *   {@code rollback.exe} restores the previous JRE and application ({@link RollbackLauncher});</li>
+     *   <li>it has: {@code migration.exe --repair-jre} replaces only the runtime from a verified
+     *   {@code jre21.zip}, keeping {@code lib/} and {@code db/} ({@link JreRepairLauncher}).</li>
+     * </ul>
+     * Every file it runs or installs is first checked against the signature-verified root manifest.
+     */
+    private static void handleUnknownJre(Manifest verifiedRootManifest, int jreMajor) {
+        // Once the client has started on this installation, rolling back could lose the data it has
+        // recorded (and rollback.exe refuses), while lib/ and db/ are fine: repair only the runtime.
+        boolean repair = JreRepairLauncher.clientHasStarted(APP_ROOT);
+        LOGGER.error("Cannot identify the JRE in the application root (major version {}, java.version={}) — "
+                + "starting {}", jreMajor, System.getProperty("java.version"),
+                repair ? "the Java runtime repair (migration.exe --repair-jre)" : "rollback.exe");
+        LauncherDialogs.error("Critical error detected. Attempting recovery...");
+        LauncherDialogs.ProgressHandle progress = LauncherDialogs.progress(repair
+                ? "Downloading the Java runtime. Please wait…" : "Starting recovery. Please wait…");
+        try {
+            if (repair) {
+                JreRepairLauncher.launch(APP_ROOT, verifiedRootManifest, recoveryBaseUrl(verifiedRootManifest),
+                        CONNECT_TIMEOUT, READ_TIMEOUT, progress::update);
+                LOGGER.info("migration.exe --repair-jre started — exiting so it can replace jre/");
+            } else {
+                RollbackLauncher.launch(APP_ROOT, verifiedRootManifest, recoveryBaseUrl(verifiedRootManifest),
+                        CONNECT_TIMEOUT, READ_TIMEOUT);
+                LOGGER.info("rollback.exe started — exiting so it can restore jre/ and lib/");
+            }
+            System.exit(0);
+        } catch (Exception e) {
+            progress.close();
+            LOGGER.error("Could not start the automatic recovery", e);
+            LauncherDialogs.error(isOutOfDiskSpace(e)
+                    ? "Critical error detected, and the automatic recovery could not be started: there is not "
+                    + "enough disk space. Please free up space and start the application again."
+                    : "Critical error detected, and the automatic recovery could not be started: "
+                    + reason(e) + ".\n\nConnect the client to the network and start the application again to "
+                    + "retry the recovery. If the problem persists, reinstall the Registration Client.");
+            System.exit(1);
+        }
+    }
+
+    /**
+     * Download location for the recovery files ({@code rollback.exe}, {@code migration.exe},
+     * {@code jre21.zip}), or {@code null} when the upgrade server is not configured.
+     */
+    private static String recoveryBaseUrl(Manifest verifiedRootManifest) {
+        try {
+            LauncherConfig config = LauncherConfig.load(CONFIG_FILE);
+            return config.rootArtifactBaseUrl(requireVersion(ManifestVerifier.getVersion(verifiedRootManifest)));
+        } catch (Exception e) {
+            LOGGER.warn("Upgrade server not available for the recovery files: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Case A for the application-root files (#807 AC11). Places a file restored on an earlier start, then
+     * checks the root files against the signature-verified root manifest. A failing file is restored to
+     * {@code .TEMP.restore/} and the operator asked to restart; the file is placed on that restart. If it
+     * cannot be restored (for example, the client is offline), startup is aborted: the operator is told
+     * that the file is corrupt or missing and that the client must be online to restore it.
+     */
+    private static void restoreRootFiles(Manifest verifiedRootManifest) {
+        RootFileRestorer.applyPending(APP_ROOT, verifiedRootManifest);
+        List<String> failing;
+        try {
+            failing = RootFileRestorer.findFailing(APP_ROOT, verifiedRootManifest);
+        } catch (IOException e) {
+            // Fail closed: a root file that cannot be checked is not known to be intact.
+            LOGGER.error("Could not check the application root files", e);
+            LauncherDialogs.error("The application files could not be checked against MANIFEST.MF: "
+                    + reason(e) + ". Startup aborted.");
+            System.exit(1);
+            return;
+        }
+        if (failing.isEmpty()) {
+            return;
+        }
+        // Describe the problem before staging: a missing file that is restored is placed at once.
+        String problem = RootFileRestorer.describe(APP_ROOT, failing);
+        LauncherDialogs.ProgressHandle progress = LauncherDialogs.progress("Checking the application files…");
+        try {
+            LauncherConfig config = LauncherConfig.load(CONFIG_FILE);
+            String version = requireVersion(ManifestVerifier.getVersion(verifiedRootManifest));
+            RootFileRestorer.stage(APP_ROOT, verifiedRootManifest, failing, config.rootArtifactBaseUrl(version),
+                    CONNECT_TIMEOUT, READ_TIMEOUT, progress::message);
+        } catch (Exception e) {
+            progress.close();
+            LOGGER.error("Could not restore {} from the upgrade server — aborting startup", failing, e);
+            LauncherDialogs.error(rootFileUnrecoverableMessage(problem, reason(e)));
+            System.exit(1);
+            return;
+        }
+        progress.close();
+        LauncherDialogs.info("Integrity restored. Please exit & restart the application manually.");
+        System.exit(0);
     }
 
     /** Case C: download the missing root {@code MANIFEST.MF.sig}, then re-evaluate once. */
@@ -316,12 +440,14 @@ public class Initialization {
             // Case B propagated from stage(): show the security alert, consistent with handleLibUpdate,
             // rather than the generic "failed to prepare" message that would invite a retry of a tamper.
             LOGGER.error("Security alert preparing JRE migration", e);
-            LauncherDialogs.error("Security alert: lib signature invalid. Update aborted.");
+            LauncherDialogs.error("Security alert: lib/MANIFEST.MF signature invalid. Update aborted.");
             System.exit(1);
         } catch (Exception e) {
             progress.close();
             LOGGER.error("Failed to prepare JRE migration", e);
-            LauncherDialogs.error("Failed to prepare the update: " + e.getMessage());
+            LauncherDialogs.error(isOutOfDiskSpace(e)
+                    ? "Insufficient disk space while preparing the update. Please free up space and restart."
+                    : "Failed to prepare the update: " + e.getMessage());
             System.exit(1);
         }
     }
@@ -345,11 +471,11 @@ public class Initialization {
                     System.exit(0);
                     break;
                 case ABORT_INVALID_SIGNATURE:
-                    LauncherDialogs.error("Security alert: lib signature invalid. Update aborted.");
+                    LauncherDialogs.error("Security alert: lib/MANIFEST.MF signature invalid. Update aborted.");
                     System.exit(1);
                     break;
                 case VERIFY_FAILED:
-                    LauncherDialogs.error("Update integrity check failed. Please retry.");
+                    LauncherDialogs.error("Update integrity check failed. Please restart the application to retry.");
                     System.exit(1);
                     break;
                 default:
@@ -363,9 +489,50 @@ public class Initialization {
         } catch (Exception e) {
             progress.close();
             LOGGER.error("Lib update failed", e);
-            LauncherDialogs.error("Update failed: " + e.getMessage());
+            LauncherDialogs.error(isOutOfDiskSpace(e)
+                    ? "Insufficient disk space while preparing the update. Please free up space and restart."
+                    : "Update failed: " + e.getMessage());
             System.exit(1);
         }
+    }
+
+    /**
+     * True when {@code e} (or a cause) reports a full disk: the downloader's own pre-check
+     * ("Not enough space available to download"), Windows ("There is not enough space on the disk")
+     * or Linux ("No space left on device"). Used only to choose the operator message (design N8).
+     */
+    static boolean isOutOfDiskSpace(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message != null) {
+                String m = message.toLowerCase(java.util.Locale.ROOT);
+                if (m.contains("not enough space") || m.contains("no space left")) {
+                    return true;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The message shown when an application-root file fails its check and cannot be restored: startup is
+     * aborted, and the operator is told the client has to be online to restore it.
+     *
+     * @param problem what is wrong, from {@link RootFileRestorer#describe}, e.g. "run.bat is corrupt"
+     */
+    static String rootFileUnrecoverableMessage(String problem, String reason) {
+        return problem + " and could not be restored from the upgrade server: " + reason + ".\n\n"
+                + "Startup aborted. Connect the client to the network and start the application again; "
+                + "the file is restored from the server when the client is online.";
+    }
+
+    /** A readable reason for an operator message: the exception message, or its type when it has none. */
+    static String reason(Throwable e) {
+        String message = e.getMessage();
+        return message == null || message.trim().isEmpty() ? e.getClass().getSimpleName() : message;
     }
 
     /** Validates a resolved manifest version, failing clearly if it is absent/blank. */
