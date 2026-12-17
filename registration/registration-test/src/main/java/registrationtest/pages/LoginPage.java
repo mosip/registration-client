@@ -22,7 +22,9 @@ import javafx.scene.control.TextInputControl;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import registrationtest.controls.Alerts;
+import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.PropertiesUtil;
+import registrationtest.utility.RobotActions;
 import registrationtest.utility.WaitsUtil;
 
 import java.util.List;
@@ -78,9 +80,10 @@ public class LoginPage {
         recoverLoginScreen();
     }
 
-    /** A leftover alert or an open home screen hides the login page from the next scenario. */
-    private void recoverLoginScreen() {
+    /** A leftover alert, supervisor popup, or open home screen hides the login page from the next scenario. */
+    public void recoverLoginScreen() {
         waitsUtil.dismissAlertIfPresent();
+        closeLeftoverPopupWindows();
         if (!waitsUtil.isShown(loginScreen) && waitsUtil.isShown(homeSelectionMenu)) {
             logout();
             if (waitsUtil.isShown("#confirm")) {
@@ -88,6 +91,41 @@ public class LoginPage {
             }
         }
         waitsUtil.clickNodeAssert(loginScreen);
+    }
+
+    private void closeLeftoverPopupWindows() {
+        try {
+            new RobotActions(robot).closeWindow();
+            WaitForAsyncUtils.waitForFxEvents();
+        } catch (RuntimeException e) {
+            logger.warn("Could not close leftover popup window", e);
+        }
+        waitsUtil.clickIfPresent("#documentCloseImgPwdBasedLogin");
+        waitsUtil.clickIfPresent("#exitWindowImgView");
+        waitsUtil.clickIfPresent("#exitWindowImgVwAuthPageTitle");
+        waitsUtil.dismissAlertIfPresent();
+    }
+
+    public HomePage loginWithPassword(String userIdText, String pwd) {
+        recoverLoginScreen();
+        setUserId(userIdText);
+        HomePage homePage = setPassword(pwd);
+        waitsUtil.waitForNode(homeSelectionMenu);
+        logger.info("Logged in as {}", userIdText);
+        return homePage;
+    }
+
+    public void logoutToLoginScreen() {
+        waitsUtil.dismissAlertIfPresent();
+        closeLeftoverPopupWindows();
+        if (waitsUtil.isShown(loginScreen)) {
+            return;
+        }
+        logout();
+        if (waitsUtil.isShown("#confirm")) {
+            waitsUtil.clickNodeAssert("#confirm");
+        }
+        waitsUtil.waitForNode(loginScreen);
     }
 
     public void selectAppLang() {
@@ -153,12 +191,16 @@ public class LoginPage {
 			org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
 			waitsUtil.clickNodeAssert("#sub1");
 			waitsUtil.waitForNode("#context");
+			ExtentReportUtil.test1.info("Entered invalid user id: " + userIdText + "invalid");
 			assertEquals(userIdText + "invalid", userIdTextField.getText(), "User id text mismatch");
+			ExtentReportUtil.test1.pass("Invalid user id validation successful");
 			waitsUtil.clickNodeAssert("#exit");
 		} catch (AssertionError ae) {
+			ExtentReportUtil.test1.fail("Assertion Failed: " + ae.getMessage());
 			throw ae; // VERY IMPORTANT
 		} catch (Exception e) {
 			logger.error("", e);
+			ExtentReportUtil.test1.fail("Exception occurred: " + e.getMessage());
 			throw e;
 		}
 	}
@@ -176,12 +218,16 @@ public class LoginPage {
 			Label contextLabel = waitsUtil.waitForNode("#context", Label.class);
 			String actualMessage = contextLabel.getText();
 			logger.info("Popup message: " + actualMessage);
+			ExtentReportUtil.test1.info("Popup message displayed: " + actualMessage);
 			assertEquals("UserName is required. ", actualMessage, "Validation message mismatch");
+			ExtentReportUtil.test1.pass("Empty username validation successful");
 			waitsUtil.clickNodeAssert("#exit");
 		} catch (AssertionError ae) {
+			ExtentReportUtil.test1.fail("Assertion Failed: " + ae.getMessage());
 			throw ae;
 		} catch (Exception e) {
 			logger.error("", e);
+			ExtentReportUtil.test1.fail("Exception occurred: " + e.getMessage());
 			throw e;
 		}
 	}
@@ -284,12 +330,16 @@ public class LoginPage {
     		org.testfx.util.WaitForAsyncUtils.waitForFxEvents();
     		waitsUtil.clickNodeAssert("#sub2");
     		waitsUtil.waitForNode("#context");
+    		ExtentReportUtil.test1.info("Entered invalid password: "+pwdText+"invalid");
     		assertEquals(pwdText+"invalid",passwordTextField.getText(),"Password text mismatch");
+    		ExtentReportUtil.test1.pass("Invalid password validation successful");
     		waitsUtil.clickNodeAssert("#exit");
     	}catch(AssertionError ae){
+    		ExtentReportUtil.test1.fail("Assertion Failed: "+ae.getMessage());
     		throw ae;
     	}catch(Exception e){
     		logger.error("",e);
+    		ExtentReportUtil.test1.fail("Exception occurred: "+e.getMessage());
     		throw e;
     	}
     }
@@ -307,12 +357,16 @@ public class LoginPage {
 			Label contextLabel = waitsUtil.waitForNode("#context", Label.class);
 			String actualMessage = contextLabel.getText();
 			logger.info("Popup message: " + actualMessage);
+			ExtentReportUtil.test1.info("Popup message displayed: " + actualMessage);
 			assertEquals("Password is required. ", actualMessage, "Password validation message mismatch");
+			ExtentReportUtil.test1.pass("Empty password validation successful");
 			waitsUtil.clickNodeAssert("#exit");
 		} catch (AssertionError ae) {
+			ExtentReportUtil.test1.fail("Assertion Failed: " + ae.getMessage());
 			throw ae;
 		} catch (Exception e) {
 			logger.error("", e);
+			ExtentReportUtil.test1.fail("Exception occurred: " + e.getMessage());
 			throw e;
 		}
 	}
@@ -321,13 +375,18 @@ public class LoginPage {
 		logger.info("verifyBackButtonFunctionality");
 		try {
 			waitsUtil.clickNodeAssert("#back");
+			ExtentReportUtil.test1.info("Clicked BACK button");
 			Node submitNode = waitsUtil.waitForNode("#sub1");
 			assertNotNull(submitNode, "Submit button not visible after clicking BACK");
+			ExtentReportUtil.test1.info("Navigated back to previous screen successfully");
 			waitsUtil.clickNodeAssert("#sub1");
+			ExtentReportUtil.test1.pass("Back button functionality verified successfully");
 		} catch (AssertionError ae) {
+			ExtentReportUtil.test1.fail("Assertion Failed: " + ae.getMessage());
 			throw ae;
 		} catch (Exception e) {
 			logger.error("", e);
+			ExtentReportUtil.test1.fail("Exception occurred: " + e.getMessage());
 			throw e;
 		}
 	}
@@ -356,6 +415,7 @@ public class LoginPage {
             Label header = waitsUtil.waitForNode(alertHeader, Label.class);
             Label context = waitsUtil.waitForNode(success, Label.class);
             logger.info("Initial sync alert: {} - {}", header.getText(), context.getText());
+            ExtentReportUtil.test1.info("Initial sync alert: " + header.getText() + " - " + context.getText());
 
             flag = "Success".equalsIgnoreCase(header.getText().trim());
         } catch (Exception e) {
@@ -431,6 +491,7 @@ public class LoginPage {
                     throw new RuntimeException("Login screen stayed disabled too long");
                 }
             }
+            ExtentReportUtil.test1.info("Successfully Screen Loaded");
 
 		} catch (Exception e) {
 			logger.error("Failed to load login scene", e);

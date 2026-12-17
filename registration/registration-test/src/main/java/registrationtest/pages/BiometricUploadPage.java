@@ -18,7 +18,10 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import registrationtest.controls.Buttons;
+import registrationtest.utility.ExtentReportUtil;
 import registrationtest.utility.JsonUtil;
 import registrationtest.utility.PropertiesUtil;
 import registrationtest.utility.WaitsUtil;
@@ -124,14 +127,15 @@ public class BiometricUploadPage {
 			// IRIS DOUBLE
 			clickModality(idBioType, idModality);
 
+			WaitForAsyncUtils.waitForFxEvents();
 			if (listException.contains("leftEye") && listException.contains("rightEye")) {
-				waitsUtil.clickNodeAssert("#leftEye");
-				waitsUtil.clickNodeAssert("#rightEye");
+				clickExceptionAttribute("leftEye");
+				clickExceptionAttribute("rightEye");
 				flag = true;
 			} else if (listException.contains("leftEye")) {
-				waitsUtil.clickNodeAssert("#leftEye");
+				clickExceptionAttribute("leftEye");
 			} else if (listException.contains("rightEye")) {
-				waitsUtil.clickNodeAssert("#rightEye");
+				clickExceptionAttribute("rightEye");
 			}
 			if (flag == false)
 				clickScanBtn(idBioType, jsonContent, idModality);
@@ -152,14 +156,15 @@ public class BiometricUploadPage {
 			// FINGERPRINT_SLAB_THUMBS
 			clickModality(idBioType, idModality);
 
+			WaitForAsyncUtils.waitForFxEvents();
 			if (listException.contains("leftThumb") && listException.contains("rightThumb")) {
-				waitsUtil.clickNodeAssert("#leftThumb");
-				waitsUtil.clickNodeAssert("#rightThumb");
+				clickExceptionAttribute("leftThumb");
+				clickExceptionAttribute("rightThumb");
 				flag = true;
 			} else if (listException.contains("leftThumb")) {
-				waitsUtil.clickNodeAssert("#leftThumb");
+				clickExceptionAttribute("leftThumb");
 			} else if (listException.contains("rightThumb")) {
-				waitsUtil.clickNodeAssert("#rightThumb");
+				clickExceptionAttribute("rightThumb");
 			}
 			if (flag == false)
 				clickScanBtn(idBioType, jsonContent, idModality);
@@ -183,23 +188,23 @@ public class BiometricUploadPage {
 
 			if (listException.contains("rightIndex") && listException.contains("rightLittle")
 					&& listException.contains("rightRing") && listException.contains("rightMiddle")) {
-				waitsUtil.clickNodeAssert("#rightIndex");
-				waitsUtil.clickNodeAssert("#rightLittle");
-				waitsUtil.clickNodeAssert("#rightRing");
-				waitsUtil.clickNodeAssert("#rightMiddle");
+				clickExceptionAttribute("rightIndex");
+				clickExceptionAttribute("rightLittle");
+				clickExceptionAttribute("rightRing");
+				clickExceptionAttribute("rightMiddle");
 				flag = true;
 			} else {
 				if (listException.contains("rightIndex")) {
-					waitsUtil.clickNodeAssert("#rightIndex");
+					clickExceptionAttribute("rightIndex");
 				}
 				if (listException.contains("rightLittle")) {
-					waitsUtil.clickNodeAssert("#rightLittle");
+					clickExceptionAttribute("rightLittle");
 				}
 				if (listException.contains("rightRing")) {
-					waitsUtil.clickNodeAssert("#rightRing");
+					clickExceptionAttribute("rightRing");
 				}
 				if (listException.contains("rightMiddle")) {
-					waitsUtil.clickNodeAssert("#rightMiddle");
+					clickExceptionAttribute("rightMiddle");
 				}
 			}
 			WaitForAsyncUtils.waitForFxEvents();
@@ -276,25 +281,26 @@ public class BiometricUploadPage {
 			clickModality(idBioType, idModality);
 
 
+			WaitForAsyncUtils.waitForFxEvents();
 			if (listException.contains("leftIndex") && listException.contains("leftLittle")
 					&& listException.contains("leftRing") && listException.contains("leftMiddle")) {
-				waitsUtil.clickNodeAssert("#leftIndex");
-				waitsUtil.clickNodeAssert("#leftLittle");
-				waitsUtil.clickNodeAssert("#leftRing");
-				waitsUtil.clickNodeAssert("#leftMiddle");
+				clickExceptionAttribute("leftIndex");
+				clickExceptionAttribute("leftLittle");
+				clickExceptionAttribute("leftRing");
+				clickExceptionAttribute("leftMiddle");
 				flag = true;
 			} else {
 				if (listException.contains("leftIndex")) {
-					waitsUtil.clickNodeAssert("#leftIndex");
+					clickExceptionAttribute("leftIndex");
 				}
 				if (listException.contains("leftLittle")) {
-					waitsUtil.clickNodeAssert("#leftLittle");
+					clickExceptionAttribute("leftLittle");
 				}
 				if (listException.contains("leftRing")) {
-					waitsUtil.clickNodeAssert("#leftRing");
+					clickExceptionAttribute("leftRing");
 				}
 				if (listException.contains("leftMiddle")) {
-					waitsUtil.clickNodeAssert("#leftMiddle");
+					clickExceptionAttribute("leftMiddle");
 				}
 			}
 			if (flag == false)
@@ -420,9 +426,12 @@ public class BiometricUploadPage {
 				try {
 					logger.info("clickModality = " + idModality);
 					if (!idBioType.equals("#")) {
-						Button button = waitsUtil.lookupById(idModality + "Button");
-						// robot.moveTo(button);
-						button.fire();
+						Optional<Node> found = robot.lookup(idModality + "Button").tryQuery();
+						if (found.isPresent() && found.get() instanceof Button button) {
+							button.fire();
+						} else {
+							logger.info("Modality button not present: {}", idModality);
+						}
 					} else {
 						waitsUtil.clickNodeAssert(idModality);
 					}
@@ -490,7 +499,7 @@ public class BiometricUploadPage {
 			}
 
 // ================= IRIS =================
-			if (hasIris(list)) {
+			if (hasIris(list) || hasIrisException(listException)) {
 
 				if (hasIrisException(listException)) {
 					exceptionsIrisDouble(id, id + IRIS_DOUBLE, identity, subtype);
@@ -500,7 +509,7 @@ public class BiometricUploadPage {
 			}
 
 // ================= RIGHT HAND =================
-			if (hasRightFingers(list)) {
+			if (hasRightFingers(list) || hasRightFingerException(listException)) {
 
 				if (hasRightFingerException(listException)) {
 					exceptionsFingerPrintSlabRight(id, id + FINGERPRINT_SLAB_RIGHT, identity, subtype);
@@ -510,7 +519,7 @@ public class BiometricUploadPage {
 			}
 
 // ================= LEFT HAND =================
-			if (hasLeftFingers(list)) {
+			if (hasLeftFingers(list) || hasLeftFingerException(listException)) {
 
 				if (hasLeftFingerException(listException)) {
 					exceptionsFingerPrintSlabLeft(id, id + FINGERPRINT_SLAB_LEFT, identity, subtype);
@@ -520,7 +529,7 @@ public class BiometricUploadPage {
 			}
 
 // ================= THUMBS =================
-			if (hasThumbs(list)) {
+			if (hasThumbs(list) || hasThumbException(listException)) {
 
 				if (hasThumbException(listException)) {
 					exceptionsFingerPrintSlabThumbs(id, id + FINGERPRINT_SLAB_THUMBS, identity, subtype);
@@ -542,6 +551,20 @@ public class BiometricUploadPage {
 		} catch (Exception e) {
 			logger.error("Bio upload failed", e);
 		}
+	}
+
+	/**
+	 * Marks a biometric exception on the visible image. Headless Monocle often has more than one
+	 * node with the same id (applicant and introducer panes); click the visible one and fire the
+	 * mouse handler the client listens to.
+	 */
+	private void clickExceptionAttribute(String attribute) {
+		WaitForAsyncUtils.waitForFxEvents();
+		Node node = waitsUtil.waitForFirstVisibleNode("#" + attribute, 15_000);
+		robot.interact(() -> node.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+				MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, true, false, false, null)));
+		WaitForAsyncUtils.waitForFxEvents();
+		logger.info("Marked biometric exception {}", attribute);
 	}
 
 	private boolean hasIrisException(List<String> ex) {
@@ -677,6 +700,7 @@ public class BiometricUploadPage {
 			listException = new ArrayList<>();
 		}
 
+		ExtentReportUtil.test1.info("Verifying biometric data retained on biometric page for field " + bioFieldId);
 		scrollBiometricModalityListToTop();
 
 		try {
@@ -702,6 +726,7 @@ public class BiometricUploadPage {
 			if (!listException.isEmpty()) {
 				verifyModalityCaptureStatus(bioFieldId, EXCEPTION_PHOTO, "Exception photo", false);
 			}
+			ExtentReportUtil.test1.info("Biometric data and exception photo retained on biometric page");
 		} catch (IOException e) {
 			logger.error("Failed to verify retained biometric data", e);
 			throw new AssertionError("Failed to verify retained biometric data", e);
@@ -783,6 +808,7 @@ public class BiometricUploadPage {
 		boolean retained = exceptionOnly ? hasRetainedExceptionSelection(modality)
 				: hasCapturedScore(bioFieldId, modalitySelector, completionMark);
 		assertTrue(retained, description + " not retained on biometric page after document navigation");
+		ExtentReportUtil.test1.info(description + " verified on biometric page");
 	}
 
 	/**
@@ -849,12 +875,17 @@ public class BiometricUploadPage {
 	 * Verifies that introducer biometrics shows FP, Iris, and Face options without exception photo.
 	 */
 	public void verifyIntroducerBioOptions(String bioFieldId) {
+		ExtentReportUtil.test1.info(
+				"Verifying introducer biometrics options for field " + bioFieldId
+						+ " (FP, Iris, Face without exception photo)");
 		verifyModalityOptionVisible(bioFieldId, IRIS_DOUBLE, "Introducer iris");
 		verifyModalityOptionVisible(bioFieldId, FINGERPRINT_SLAB_RIGHT, "Introducer right hand fingerprints");
 		verifyModalityOptionVisible(bioFieldId, FINGERPRINT_SLAB_LEFT, "Introducer left hand fingerprints");
 		verifyModalityOptionVisible(bioFieldId, FINGERPRINT_SLAB_THUMBS, "Introducer thumb fingerprints");
 		verifyModalityOptionVisible(bioFieldId, FACE, "Introducer face");
 		verifyExceptionPhotoNotVisible(bioFieldId);
+		ExtentReportUtil.test1.info(
+				"Introducer biometrics options verified: FP, Iris and Face available; exception photo not shown");
 	}
 
 	private void verifyModalityOptionVisible(String bioFieldId, String modality, String description) {
@@ -862,6 +893,7 @@ public class BiometricUploadPage {
 		Optional<Node> node = robot.lookup(buttonId).tryQuery();
 		assertTrue(node.isPresent() && node.get().isVisible(),
 				description + " option should be visible for introducer biometrics");
+		ExtentReportUtil.test1.info(description + " option verified for introducer");
 	}
 
 	private void verifyExceptionPhotoNotVisible(String bioFieldId) {

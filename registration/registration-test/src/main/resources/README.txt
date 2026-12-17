@@ -19,13 +19,15 @@ sync:Y
 upload:Y
 multilang:Y
 
+--Fifth check - identity payload folder (features drive scenarios; JSON holds field data)
+datadir=/testdata/
 
---Fifth check - testdata files path
-datadir=/repository_eng/
+--Optional Cucumber filters
+scenariosToRun=
+cucumber.filter.tags=
 
 --Sixth check- Run utility manually below options
 manual:Y
-#datadir=/repository_eng/
 
 --Using JAR
 
