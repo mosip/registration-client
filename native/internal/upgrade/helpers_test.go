@@ -86,3 +86,8 @@ func makeZip(t *testing.T, zipPath string, files map[string]string) {
 		t.Fatal(err)
 	}
 }
+
+// removeAll deletes path and everything under it.
+func removeAll(path string) error {
+	return os.RemoveAll(path)
+}

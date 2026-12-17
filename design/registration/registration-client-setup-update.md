@@ -1,6 +1,8 @@
 **Registration Client - Setup and Update:** 
 ***
 
+> **Superseded for 1.3.0 and later.** This is the original (2019) design and is kept for history. The update, integrity-check and rollback behaviour from 1.3.0 onwards — `_launcher.jar`, dual signed manifests, the Java 11 → 21 migration, and manual or automatic rollback with `rollback.exe` — is described in [registration-upgrade.md](registration-upgrade.md).
+
 This document covers the design of 'Registration client' application initial setup and Update process.  
 
 **Setup Zip Creation:**  

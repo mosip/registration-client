@@ -48,7 +48,20 @@ public enum StartupAction {
     /** Versions differ and the current JRE is 21+ — take the lib-only update path (step 5). */
     UPDATE_LIB,
 
-    /** Versions differ but the current JRE is neither 11 nor 21+ (e.g. a stale Java 8) — cannot safely proceed. */
+    /**
+     * The JRE in the application root cannot be identified: it is neither 11 nor 21+, or its version
+     * could not be read (for example after a force-killed {@code migration.exe}), and this install needs
+     * one of those to start. The launcher cannot proceed on it; it tells the operator
+     * <i>"Critical error detected. Attempting recovery..."</i> and then ({@code Initialization.handleUnknownJre}):
+     * <ul>
+     *   <li>before the upgraded client has started (no {@code .startup-verified}), starts
+     *   {@code rollback.exe --wait-pid} ({@code RollbackLauncher}) to restore the previous version;</li>
+     *   <li>once {@code .startup-verified} exists, rollback would refuse (the client may have recorded
+     *   data), so it verifies (or downloads) {@code jre21.zip} and {@code migration.exe} and starts
+     *   {@code migration.exe --repair-jre} ({@code JreRepairLauncher}), which replaces only {@code jre/}
+     *   and never rolls back.</li>
+     * </ul>
+     */
     ABORT_UNSUPPORTED_JRE,
 
     /**

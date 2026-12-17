@@ -164,4 +164,119 @@ public class MigrationCleanerTest {
         assertFalse("an abandoned partial must not keep .artifacts/ alive", artifacts.exists());
         assertTrue(removed.contains(".artifacts"));
     }
+
+    private static final String VERSION = "1.3.0";
+
+    @Test
+    public void cleanupAfterAVerifiedStartOnMigratedJava21_removesTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        File jre11 = jreBackup(root);
+        verifiedStartup(root, VERSION);
+
+        List<String> removed = MigrationCleaner.cleanup(root, jre, 21, VERSION);
+
+        assertFalse(jre11.exists());
+        assertTrue(removed.contains("jre11"));
+        assertTrue("the running runtime must never be touched", jre.exists());
+    }
+
+    @Test
+    public void firstStartBeforeTheClientHasStarted_keepsTheJre11ButRemovesRollbackExe() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        File jre11 = jreBackup(root);
+        Files.write(new File(root, "rollback.exe").toPath(), "x".getBytes());
+
+        List<String> removed = MigrationCleaner.cleanup(root, jre, 21, VERSION);
+
+        assertTrue("the migrated client has not started yet, so the backup stays", jre11.exists());
+        assertFalse(removed.contains("jre11"));
+        assertTrue(removed.contains("rollback.exe"));
+
+        // The client then starts successfully and records it; the next start reclaims the backup.
+        verifiedStartup(root, VERSION);
+        assertTrue(MigrationCleaner.cleanup(root, jre, 21, VERSION).contains("jre11"));
+        assertFalse(jre11.exists());
+    }
+
+    @Test
+    public void markerFromAnotherVersion_keepsTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        File jre11 = jreBackup(root);
+        verifiedStartup(root, "1.2.0.2");
+
+        assertFalse(MigrationCleaner.cleanup(root, jre, 21, VERSION).contains("jre11"));
+        assertTrue(jre11.exists());
+        assertFalse(MigrationCleaner.cleanup(root, jre, 21, null).contains("jre11"));
+        assertTrue(jre11.exists());
+    }
+
+    @Test
+    public void cleanupOnJava11_keepsTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        File jre11 = jreBackup(root);
+        verifiedStartup(root, VERSION);
+
+        List<String> removed = MigrationCleaner.cleanup(root, jre, 11, VERSION);
+
+        assertTrue(jre11.exists());
+        assertFalse(removed.contains("jre11"));
+    }
+
+    @Test
+    public void cleanupOnAJava21OutsideTheAppJre_keepsTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        assertTrue(new File(root, "jre").mkdirs());
+        File otherJava = folder.newFolder("system-java21");
+        File jre11 = jreBackup(root);
+        verifiedStartup(root, VERSION);
+
+        List<String> removed = MigrationCleaner.cleanup(root, otherJava, 21, VERSION);
+
+        assertTrue("jre/ itself is not proven to work, so a rollback may still need the backup", jre11.exists());
+        assertFalse(removed.contains("jre11"));
+        assertTrue(MigrationCleaner.cleanup(root, null, 21, VERSION).isEmpty());
+        assertTrue(jre11.exists());
+    }
+
+    @Test
+    public void cleanupWithoutAJre11Backup_isANoOpForIt() throws Exception {
+        File root = folder.getRoot();
+        File jre = new File(root, "jre");
+        assertTrue(jre.mkdirs());
+        verifiedStartup(root, VERSION);
+
+        assertTrue(MigrationCleaner.cleanup(root, jre, 21, VERSION).isEmpty());
+        assertTrue(jre.exists());
+    }
+
+    @Test
+    public void singleArgumentCleanup_neverTouchesTheJre11Backup() throws Exception {
+        File root = folder.getRoot();
+        File jre11 = jreBackup(root);
+        verifiedStartup(root, VERSION);
+
+        assertTrue(MigrationCleaner.cleanup(root).isEmpty());
+        assertTrue(jre11.exists());
+    }
+
+    private static void verifiedStartup(File root, String version) throws IOException {
+        // Trailing newline: the launcher must trim what it reads.
+        Files.write(new File(root, ".startup-verified").toPath(), (version + System.lineSeparator()).getBytes());
+    }
+
+    private static File jreBackup(File root) throws IOException {
+        File jre11 = new File(root, "jre11");
+        Files.createDirectories(new File(jre11, "bin").toPath());
+        Files.write(new File(jre11, "bin/java.exe").toPath(), "java11".getBytes());
+        Files.write(new File(jre11, "release").toPath(), "JAVA_VERSION=\"11.0.8\"".getBytes());
+        return jre11;
+    }
 }

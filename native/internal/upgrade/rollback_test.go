@@ -23,7 +23,9 @@ import (
 func stageAppRoot(t *testing.T) string {
 	t.Helper()
 	base := t.TempDir()
-	mustDirWith(t, filepath.Join(base, "jre11"), "marker.txt", "jre11")
+	// A real jre11/ is the renamed Java 11 jre/, so it carries a release file;
+	// rollback only moves a jre11/ that reads as Java 11.
+	writeJre(t, filepath.Join(base, "jre11"), "11.0.20", "jre11")
 	mustDirWith(t, filepath.Join(base, "jre"), "marker.txt", "partial")
 	mustDirWith(t, filepath.Join(base, "jre21_temp"), "x.txt", "tmp")
 	mustWrite(t, filepath.Join(base, "run.bat"), "jre21 runbat")
@@ -38,7 +40,7 @@ func TestRollback_RestoresPreMigrationState(t *testing.T) {
 	base := stageAppRoot(t)
 	manifestBefore := mustRead(t, filepath.Join(base, "MANIFEST.MF"))
 
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("Rollback returned error: %v", err)
 	}
 
@@ -68,11 +70,11 @@ func TestRollback_RestoresPreMigrationState(t *testing.T) {
 
 func TestRollback_Idempotent(t *testing.T) {
 	base := stageAppRoot(t)
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("first Rollback: %v", err)
 	}
 	// Second run must be a clean no-op success (backups already consumed).
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("second Rollback (idempotency) returned error: %v", err)
 	}
 	if got := mustRead(t, filepath.Join(base, "jre", "marker.txt")); got != "jre11" {
@@ -87,9 +89,12 @@ func TestRollback_NoJreBackup_SkipsRestore(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(base, "jre11")); err != nil {
 		t.Fatal(err)
 	}
+	// jre11/ already moved back by an earlier run, so jre/ is Java 11. (An
+	// unusable jre/ keeps jre21_temp/ and .artifacts/: see guard_test.go.)
+	writeJre(t, filepath.Join(base, "jre"), "11.0.20", "partial")
 	jreBefore := mustRead(t, filepath.Join(base, "jre", "marker.txt")) // "partial"
 
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("Rollback returned error: %v", err)
 	}
 	// jre/ left as-is (no backup to restore from - must NOT be deleted).
@@ -112,7 +117,7 @@ func TestRollback_JreDeleted_RestoresFromBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Rollback(base); err != nil {
+	if _, err := Rollback(base); err != nil {
 		t.Fatalf("Rollback returned error: %v", err)
 	}
 

@@ -5,6 +5,8 @@
  */
 package io.mosip.registration.launcher.common;
 
+import io.mosip.registration.launcher.JreVersionDetector;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -37,6 +39,36 @@ public final class ManifestVerifier {
     public static Manifest parse(byte[] manifestBytes) throws IOException {
         try (InputStream in = new ByteArrayInputStream(manifestBytes)) {
             return new Manifest(in);
+        }
+    }
+
+    /**
+     * Main attribute naming the Java runtime the build ships and needs (e.g. {@code 21.0.3}). Same name as
+     * {@code ManifestCreator.JAVA_VERSION} in registration-services, which writes it; the launcher cannot
+     * depend on that module. Absent from manifests of releases before 1.3.0 (Java 11 by convention).
+     */
+    public static final Attributes.Name JAVA_VERSION = new Attributes.Name("Java-Version");
+
+    /** @return the {@link #JAVA_VERSION} main attribute, or {@code null} if absent or blank. */
+    public static String getJavaVersion(Manifest manifest) {
+        String value = manifest.getMainAttributes().getValue(JAVA_VERSION);
+        return value == null || value.trim().isEmpty() ? null : value.trim();
+    }
+
+    /**
+     * @return the major version of {@link #JAVA_VERSION} (e.g. 21 for {@code 21.0.3}), or {@code -1} when
+     *         the attribute is absent or cannot be parsed
+     */
+    public static int getJavaMajorVersion(Manifest manifest) {
+        String value = getJavaVersion(manifest);
+        if (value == null) {
+            return -1;
+        }
+        try {
+            return JreVersionDetector.majorVersion(value);
+        } catch (IllegalArgumentException e) {
+            LOGGER.warn("Unparseable {} in manifest: {}", JAVA_VERSION, value);
+            return -1;
         }
     }
 
