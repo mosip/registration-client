@@ -1,0 +1,9 @@
+Registration Client UI automation is scheduled: {{ .Values.crontime }}
+
+CronJob: {{ template "common.names.fullname" . }} (namespace {{ .Release.Namespace }})
+
+Run it now:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ template "common.names.fullname" . }} {{ template "common.names.fullname" . }}-manual-$(date +%s)
+
+Follow the run:
+  kubectl -n {{ .Release.Namespace }} logs -f job/<job-name>
