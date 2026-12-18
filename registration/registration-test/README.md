@@ -78,6 +78,12 @@ run.bat
 Machine details are read the same way the Registration Client reads them: machine name is the lowercase hostname, and the
 public key / sign public key come from the TPM, or from `.mosipkeys/reg.pub` when no TPM is available.
 
+## Run on a MOSIP cluster (Helm)
+The same suite runs on a MOSIP cluster as a daily CronJob, from the `mosipqa/registration-test`
+image. Install, uninstall, on-demand runs and the required configmaps and secrets are described
+in [deploy/registration-test/README.md](../../deploy/registration-test/README.md); the chart is
+[helm/registration-test](../../helm/registration-test/README.md).
+
 ## Execution result and logs
 1. Verify the failure in the logs file `\logs\AutomationLogs.log`
 1. Execution results present under report folder file `extentReport-datetimestamp.html`

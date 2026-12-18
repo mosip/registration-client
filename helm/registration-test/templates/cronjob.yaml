@@ -1,0 +1,145 @@
+apiVersion: {{ include "common.capabilities.cronjob.apiVersion" . }}
+kind: CronJob
+metadata:
+  name: {{ template "common.names.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.failedJobsHistoryLimit }}
+  schedule: {{ .Values.crontime | quote }}
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      {{- if .Values.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ .Values.activeDeadlineSeconds }}
+      {{- end }}
+      template:
+        metadata:
+          labels: {{- include "common.labels.standard" . | nindent 12 }}
+            {{- if .Values.podLabels }}
+            {{- include "common.tplvalues.render" ( dict "value" .Values.podLabels "context" $ ) | nindent 12 }}
+            {{- end }}
+          {{- if .Values.podAnnotations }}
+          annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.podAnnotations "context" $ ) | nindent 12 }}
+          {{- end }}
+        spec:
+          serviceAccountName: {{ template "registration-test.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          {{- $pullSecrets := include "registration-test.imagePullSecrets" . }}
+          {{- if $pullSecrets }}
+          {{- $pullSecrets | nindent 10 }}
+          {{- end }}
+          {{- if .Values.podSecurityContext.enabled }}
+          securityContext: {{- omit .Values.podSecurityContext "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          {{- if .Values.nodeSelector }}
+          nodeSelector: {{- include "common.tplvalues.render" ( dict "value" .Values.nodeSelector "context" $ ) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.tolerations }}
+          tolerations: {{- include "common.tplvalues.render" ( dict "value" .Values.tolerations "context" $ ) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.affinity }}
+          affinity: {{- include "common.tplvalues.render" ( dict "value" .Values.affinity "context" $ ) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.enable_insecure }}
+          # Environments without a valid certificate: trust the certificates that
+          # the API and IAM hosts present, in a copy of the image's Java truststore.
+          initContainers:
+            - name: cacerts
+              image: {{ template "registration-test.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              {{- if .Values.containerSecurityContext.enabled }}
+              securityContext: {{- omit .Values.containerSecurityContext "enabled" | toYaml | nindent 16 }}
+              {{- end }}
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -eu
+                  cp "$JAVA_HOME/lib/security/cacerts" /cacerts/cacerts
+                  chmod u+w /cacerts/cacerts
+                  for host in "$(printenv mosip-api-internal-host || true)" "$(printenv keycloak-external-host || true)"; do
+                    if [ -z "$host" ]; then
+                      echo "mosip-api-internal-host or keycloak-external-host is empty; EXITING"
+                      exit 1
+                    fi
+                    keytool -printcert -sslserver "$host:443" -rfc > "/cacerts/$host.pem"
+                    keytool -importcert -noprompt -trustcacerts -alias "$host" \
+                      -file "/cacerts/$host.pem" -keystore /cacerts/cacerts -storepass changeit
+                    echo "Trusted the certificate of $host"
+                  done
+              envFrom:
+                - configMapRef:
+                    name: global
+                - configMapRef:
+                    name: keycloak-host
+              resources:
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+              volumeMounts:
+                - name: cacerts
+                  mountPath: /cacerts
+          {{- end }}
+          containers:
+            - name: registration-test
+              image: {{ template "registration-test.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              {{- if .Values.containerSecurityContext.enabled }}
+              securityContext: {{- omit .Values.containerSecurityContext "enabled" | toYaml | nindent 16 }}
+              {{- end }}
+              {{- /* The image ENTRYPOINT (entrypoint.sh) is kept; args select its mode. */}}
+              {{- if .Values.args }}
+              args: {{- include "common.tplvalues.render" (dict "value" .Values.args "context" $ ) | nindent 16 }}
+              {{- end }}
+              {{- if .Values.resources }}
+              resources: {{- toYaml .Values.resources | nindent 16 }}
+              {{- end }}
+              env:
+                - name: HEADLESS
+                  value: {{ .Values.headless | quote }}
+                - name: JAVA_OPTS
+                  value: {{ .Values.javaOpts | quote }}
+                {{- if .Values.extraEnvVars }}
+                {{- include "common.tplvalues.render" ( dict "value" .Values.extraEnvVars "context" $ ) | nindent 16 }}
+                {{- end }}
+              # entrypoint.sh writes env vars into config.properties when the name is a
+              # config key, contains a dot, or is one of the suite secrets. Later
+              # sources win when a key appears twice.
+              envFrom:
+                {{- range .Values.extraEnvVarsCM }}
+                - configMapRef:
+                    name: {{ . }}
+                {{- end }}
+                {{- range .Values.extraEnvVarsSecret }}
+                - secretRef:
+                    name: {{ . }}
+                {{- end }}
+                {{- range .Values.optionalEnvVarsSecret }}
+                - secretRef:
+                    name: {{ . }}
+                    optional: true
+                {{- end }}
+              {{- if .Values.enable_insecure }}
+              volumeMounts:
+                - name: cacerts
+                  mountPath: {{ .Values.javaHome }}/lib/security/cacerts
+                  subPath: cacerts
+              {{- end }}
+          {{- if .Values.enable_insecure }}
+          volumes:
+            - name: cacerts
+              emptyDir: {}
+          {{- end }}
