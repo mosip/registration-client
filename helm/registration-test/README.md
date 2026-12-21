@@ -30,6 +30,7 @@ helm -n registration-test upgrade --install registration-test mosip/registration
 | `registrationtest.configmaps` | `s3`, `registration-test` | ConfigMaps created by the chart (no secrets) |
 | `enable_insecure` | `false` | Trust the API and IAM hosts' certificates (no valid SSL) |
 | `activeDeadlineSeconds` | empty | Stop a run that takes longer |
+| `mdsPartnerId` | `regclient_device_<namespace>` | Mock MDS device-provider partner ID (`setup.mds.partnerId`, max 36 characters) |
 
 ## How configuration reaches the suite
 `entrypoint.sh` copies the image's `config.properties` and writes into it every environment

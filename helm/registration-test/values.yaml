@@ -52,6 +52,12 @@ headless: true
 ##
 javaOpts: "-Xms512m -Xmx2048m"
 
+## Mock MDS device-provider partner ID (setup.mds.partnerId), at most 36 characters.
+## Empty: regclient_device_<namespace>. The suite's own default, "regclient_device_" + the
+## pod name, is too long for Job pods.
+##
+mdsPartnerId: ""
+
 ## Stop a run that takes longer than this (seconds). Empty: no limit.
 ##
 activeDeadlineSeconds: ""

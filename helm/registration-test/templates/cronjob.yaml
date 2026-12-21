@@ -112,6 +112,8 @@ spec:
                   value: {{ .Values.headless | quote }}
                 - name: JAVA_OPTS
                   value: {{ .Values.javaOpts | quote }}
+                - name: setup.mds.partnerId
+                  value: {{ include "registration-test.mdsPartnerId" . | quote }}
                 {{- if .Values.extraEnvVars }}
                 {{- include "common.tplvalues.render" ( dict "value" .Values.extraEnvVars "context" $ ) | nindent 16 }}
                 {{- end }}

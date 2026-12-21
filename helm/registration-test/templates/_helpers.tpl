@@ -22,3 +22,16 @@ Create the name of the service account to use
     {{ default "default" .Values.serviceAccount.name }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Mock MDS device-provider partner ID (setup.mds.partnerId). Without it the suite uses
+"regclient_device_" + the pod name, and Job pod names are longer than the 36 characters
+PMS allows (PMS_PRT_052).
+*/}}
+{{- define "registration-test.mdsPartnerId" -}}
+{{- if .Values.mdsPartnerId -}}
+{{- .Values.mdsPartnerId | trunc 36 -}}
+{{- else -}}
+{{- printf "regclient_device_%s" (regexReplaceAll "[^A-Za-z0-9]" .Release.Namespace "_") | trunc 36 -}}
+{{- end -}}
+{{- end -}}
