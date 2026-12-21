@@ -34,6 +34,7 @@ spec:
           serviceAccountName: {{ template "registration-test.serviceAccountName" . }}
           automountServiceAccountToken: false
           restartPolicy: Never
+          hostname: {{ include "registration-test.machineName" . }}
           {{- $pullSecrets := include "registration-test.imagePullSecrets" . }}
           {{- if $pullSecrets }}
           {{- $pullSecrets | nindent 10 }}

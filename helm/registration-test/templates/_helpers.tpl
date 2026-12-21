@@ -35,3 +35,12 @@ PMS allows (PMS_PRT_052).
 {{- printf "regclient_device_%s" (regexReplaceAll "[^A-Za-z0-9]" .Release.Namespace "_") | trunc 36 -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Pod hostname, which the suite and the client use as the machine name. A Job pod's own
+hostname is the pod name: longer than the client's 32-character audit columns, and new on
+every run, so each run would register another machine.
+*/}}
+{{- define "registration-test.machineName" -}}
+{{- .Values.machineName | default (include "common.names.fullname" .) | lower | trunc 32 | trimSuffix "-" -}}
+{{- end -}}

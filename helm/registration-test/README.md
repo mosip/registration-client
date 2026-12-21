@@ -30,6 +30,7 @@ helm -n registration-test upgrade --install registration-test mosip/registration
 | `registrationtest.configmaps` | `s3`, `registration-test` | ConfigMaps created by the chart (no secrets) |
 | `enable_insecure` | `false` | Trust the API and IAM hosts' certificates (no valid SSL) |
 | `activeDeadlineSeconds` | empty | Stop a run that takes longer |
+| `machineName` | release name | Machine name (pod hostname) registered and used by every run, max 32 characters |
 | `mdsPartnerId` | `regclient_device_<namespace>` | Mock MDS device-provider partner ID (`setup.mds.partnerId`, max 36 characters) |
 
 ## How configuration reaches the suite

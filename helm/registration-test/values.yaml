@@ -52,6 +52,11 @@ headless: true
 ##
 javaOpts: "-Xms512m -Xmx2048m"
 
+## Machine name the run registers and logs in with (the pod hostname), at most 32
+## characters, lower case. Empty: the release name. Every run reuses this machine.
+##
+machineName: ""
+
 ## Mock MDS device-provider partner ID (setup.mds.partnerId), at most 36 characters.
 ## Empty: regclient_device_<namespace>. The suite's own default, "regclient_device_" + the
 ## pod name, is too long for Job pods.
