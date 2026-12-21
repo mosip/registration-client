@@ -1,21 +1,18 @@
-{{- if .Values.registrationtest.configmaps }}
-{{- range $cm_name, $cm_value := .Values.registrationtest.configmaps }}
----
+{{- if .Values.registrationtest.config }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ $cm_name }}
-  namespace: {{ $.Release.Namespace }}
-  labels: {{- include "common.labels.standard" $ | nindent 4 }}
-    {{- if $.Values.commonLabels }}
-    {{- include "common.tplvalues.render" ( dict "value" $.Values.commonLabels "context" $ ) | nindent 4 }}
+  name: {{ include "common.names.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
     {{- end }}
-  {{- if $.Values.commonAnnotations }}
-  annotations: {{- include "common.tplvalues.render" ( dict "value" $.Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 data:
-  {{- range $key, $value := $cm_value }}
+  {{- range $key, $value := .Values.registrationtest.config }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
-{{- end }}
 {{- end }}

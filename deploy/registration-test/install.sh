@@ -6,7 +6,7 @@ if [ $# -ge 1 ] ; then
   export KUBECONFIG=$1
 fi
 
-NS=registration-test
+NS=${NS:-uitestrig}
 CHART_VERSION=0.0.1-develop
 COPY_UTIL=../copy_cm_func.sh
 ADMIN_SECRET=registration-test-secrets
@@ -102,13 +102,13 @@ function installing_registration_test() {
   --version $CHART_VERSION \
   -f values.yaml \
   --set crontime="0 $time * * *" \
-  --set-string registrationtest.configmaps.s3.s3-host='http://minio.minio:9000' \
-  --set-string registrationtest.configmaps.s3.s3-user-key="$S3_USER_KEY" \
-  --set-string "registrationtest.configmaps.registration-test.mosip\.hostname=$API_INTERNAL_HOST" \
-  --set-string "registrationtest.configmaps.registration-test.setup\.admin\.baseUrl=https://$API_INTERNAL_HOST" \
-  --set-string "registrationtest.configmaps.registration-test.setup\.keycloak\.url=https://$IAM_HOST/auth" \
-  --set-string "registrationtest.configmaps.registration-test.regprc\.db\.url=jdbc:postgresql://$POSTGRES_HOST:5432/mosip_regprc" \
-  --set-string registrationtest.configmaps.registration-test.push-reports-to-s3='yes' \
+  --set-string registrationtest.config.s3-host='http://minio.minio:9000' \
+  --set-string registrationtest.config.s3-user-key="$S3_USER_KEY" \
+  --set-string "registrationtest.config.mosip\.hostname=$API_INTERNAL_HOST" \
+  --set-string "registrationtest.config.setup\.admin\.baseUrl=https://$API_INTERNAL_HOST" \
+  --set-string "registrationtest.config.setup\.keycloak\.url=https://$IAM_HOST/auth" \
+  --set-string "registrationtest.config.regprc\.db\.url=jdbc:postgresql://$POSTGRES_HOST:5432/mosip_regprc" \
+  --set-string registrationtest.config.push-reports-to-s3='yes' \
   $ENABLE_INSECURE
 
   echo Installed registration-test

@@ -126,6 +126,10 @@ spec:
                 - configMapRef:
                     name: {{ . }}
                 {{- end }}
+                {{- if .Values.registrationtest.config }}
+                - configMapRef:
+                    name: {{ include "common.names.fullname" . }}
+                {{- end }}
                 {{- range .Values.extraEnvVarsSecret }}
                 - secretRef:
                     name: {{ . }}

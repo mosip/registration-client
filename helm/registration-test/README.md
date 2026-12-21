@@ -12,7 +12,7 @@ which copies the cluster ConfigMaps and Secrets and sets the environment hosts.
 ## Install
 ```sh
 helm repo add mosip https://mosip.github.io/mosip-helm
-helm -n registration-test upgrade --install registration-test mosip/registration-test --version 0.0.1-develop
+helm -n uitestrig upgrade --install registration-test mosip/registration-test --version 0.0.1-develop
 ```
 
 ## Main values
@@ -24,10 +24,10 @@ helm -n registration-test upgrade --install registration-test mosip/registration
 | `headless` | `true` | Sets `HEADLESS`; the entrypoint then forces `headless=Y` |
 | `javaOpts` | `-Xms512m -Xmx2048m` | `JAVA_OPTS` for the client runs |
 | `resources` | requests 1 CPU / 3500Mi, limits 2 CPU / 4Gi | |
-| `extraEnvVarsCM` | `global`, `keycloak-host`, `s3`, `registration-test` | ConfigMaps passed with `envFrom` |
+| `extraEnvVarsCM` | `global`, `keycloak-host` | ConfigMaps passed with `envFrom` (before the chart's own ConfigMap) |
 | `extraEnvVarsSecret` | `keycloak-client-secrets`, `s3`, `postgres-postgresql` | Secrets passed with `envFrom` |
 | `optionalEnvVarsSecret` | `registration-test-secrets` | Secrets used when present (admin password) |
-| `registrationtest.configmaps` | `s3`, `registration-test` | ConfigMaps created by the chart (no secrets) |
+| `registrationtest.config` | hosts, DB URL, S3 settings | Suite settings, in a ConfigMap named after the release (no secrets) |
 | `enable_insecure` | `false` | Trust the API and IAM hosts' certificates (no valid SSL) |
 | `activeDeadlineSeconds` | empty | Stop a run that takes longer |
 | `machineName` | release name | Machine name (pod hostname) registered and used by every run, max 32 characters |

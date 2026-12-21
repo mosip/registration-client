@@ -138,14 +138,12 @@ podAnnotations: {}
 extraEnvVars: []
 
 ## ConfigMaps with extra environment variables.
-## global and keycloak-host are copied into the namespace by install.sh;
-## s3 and registration-test are created by this chart (registrationtest.configmaps).
+## global and keycloak-host are copied into the namespace by install.sh. The chart's own
+## ConfigMap (registrationtest.config) is added after these, so its keys win.
 ##
 extraEnvVarsCM:
   - global
   - keycloak-host
-  - s3
-  - registration-test
 
 ## Secrets with extra environment variables, copied into the namespace by install.sh.
 ## keycloak-client-secrets: mosip_admin_client_secret, mosip_testrig_client_secret, mosip_pms_client_secret
@@ -173,26 +171,25 @@ serviceAccount:
   ##
   name:
 
-## ConfigMaps created by this chart. Keys become env vars of the pod; entrypoint.sh
-## writes keys that contain a dot (or are config.properties keys) into config.properties.
-## Environment-specific values are set by install.sh from the cluster's global ConfigMap.
-## Do not put secrets here.
+## Suite settings, in the ConfigMap this chart creates (named after the release, so the
+## chart can share a namespace such as uitestrig with other test rigs). Keys become env vars
+## of the pod; entrypoint.sh writes keys that contain a dot (or are config.properties keys)
+## into config.properties. Environment-specific values are set by install.sh from the
+## cluster's global ConfigMap. Do not put secrets here.
 ##
 registrationtest:
-  configmaps:
-    s3:
-      s3-host: 'http://minio.minio:9000'
-      s3-user-key: 'admin'
-      s3-region: ''
-    registration-test:
-      mosip.hostname: 'api-internal.sandbox.xyz.net'
-      setup.admin.baseUrl: 'https://api-internal.sandbox.xyz.net'
-      setup.keycloak.url: 'https://iam.sandbox.xyz.net/auth'
-      regprc.db.url: 'jdbc:postgresql://postgres.sandbox.xyz.net:5432/mosip_regprc'
-      regprc.db.user: 'postgres'
-      ## Report upload: s3-account is the MinIO/S3 bucket.
-      push-reports-to-s3: 'yes'
-      s3-account: 'registration-test'
+  config:
+    s3-host: 'http://minio.minio:9000'
+    s3-user-key: 'admin'
+    s3-region: ''
+    mosip.hostname: 'api-internal.sandbox.xyz.net'
+    setup.admin.baseUrl: 'https://api-internal.sandbox.xyz.net'
+    setup.keycloak.url: 'https://iam.sandbox.xyz.net/auth'
+    regprc.db.url: 'jdbc:postgresql://postgres.sandbox.xyz.net:5432/mosip_regprc'
+    regprc.db.user: 'postgres'
+    ## Report upload: s3-account is the MinIO/S3 bucket.
+    push-reports-to-s3: 'yes'
+    s3-account: 'registration-test'
 
 ## true for environments without a public domain and valid SSL certificate:
 ## an init container adds the API and IAM hosts' certificates to the Java truststore.
