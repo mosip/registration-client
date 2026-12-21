@@ -12,7 +12,9 @@ function deleting_registration_ui() {
       read -p "Are you sure you want to delete the registration-ui helm release?(Y/n) " yn
       if [ "$yn" = "Y" ]
         then
-          helm -n $NS delete registration-ui
+          if [ -n "$( helm -n $NS list --all --filter '^registration-ui$' --short )" ]; then
+            helm -n $NS delete registration-ui
+          fi
           kubectl -n $NS delete --ignore-not-found=true secret registration-ui-secrets
           break
         else

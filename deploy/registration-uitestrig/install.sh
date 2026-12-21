@@ -39,7 +39,7 @@ function installing_registration_ui() {
 
   read -p "Please enter the postgres port (default: 5432) : " POSTGRES_PORT
   POSTGRES_PORT=${POSTGRES_PORT:-5432}
-  if ! [[ "$POSTGRES_PORT" =~ ^[0-9]+$ ]] || [ "$POSTGRES_PORT" -lt 1 ] || [ "$POSTGRES_PORT" -gt 65535 ]; then
+  if ! [[ "$POSTGRES_PORT" =~ ^[0-9]{1,5}$ ]] || [ "$POSTGRES_PORT" -lt 1 ] || [ "$POSTGRES_PORT" -gt 65535 ]; then
      echo "ERROR: Postgres port $POSTGRES_PORT is not a valid port; EXITING;";
      exit 1;
   fi
@@ -56,8 +56,11 @@ function installing_registration_ui() {
   echo Create $NS namespace
   kubectl create ns $NS --dry-run=client -o yaml | kubectl apply -f -
 
-  echo Istio label
-  kubectl label ns $NS istio-injection=disabled --overwrite
+  # Keep an istio-injection setting the namespace owner already chose; set it only when absent.
+  if [ -z "$( kubectl get ns $NS -o jsonpath='{.metadata.labels.istio-injection}' )" ]; then
+    echo Istio label
+    kubectl label ns $NS istio-injection=disabled
+  fi
   helm repo update
 
   echo Copy configmaps
@@ -73,13 +76,13 @@ function installing_registration_ui() {
   # machine. Its password is kept in a Secret, never in git or in helm values; printf is a
   # shell builtin, so the password is not on any command line.
   ADMIN_PASSWORD=''
-  if kubectl -n $NS get secret $ADMIN_SECRET >/dev/null 2>&1; then
+  if [ -n "$( kubectl -n $NS get secret $ADMIN_SECRET -o jsonpath='{.data.setup\.admin\.password}' 2>/dev/null )" ]; then
     read -p "Secret $ADMIN_SECRET exists. Keep its admin password? (Y/n) : " keep
     if [ "$keep" = "n" ]; then
-      read -s -p "Please enter the password of the admin user globaladmin : " ADMIN_PASSWORD; echo
+      read -rs -p "Please enter the password of the admin user globaladmin : " ADMIN_PASSWORD; echo
     fi
   else
-    read -s -p "Please enter the password of the admin user globaladmin : " ADMIN_PASSWORD; echo
+    read -rs -p "Please enter the password of the admin user globaladmin : " ADMIN_PASSWORD; echo
     if [ -z "$ADMIN_PASSWORD" ]; then
       echo "ERROR: Admin password cannot be empty; EXITING;"
       exit 1
