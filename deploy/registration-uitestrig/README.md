@@ -26,7 +26,7 @@ A run, headless:
 ./install.sh [kubeconfig]
 ```
 The script:
-* asks for the hour (0-23) of the daily run;
+* asks for the hour (0-23) of the daily run, and the postgres port (default `5432`);
 * creates namespace `uitestrig` if it does not exist, and copies the configmaps and secrets above into it;
 * asks for the `globaladmin` password and stores it in secret `registration-ui-secrets`
   (key `setup.admin.password`). The password is not passed to Helm. On a re-run the existing secret
@@ -39,7 +39,7 @@ The script:
 | `mosip.hostname` | `mosip-api-internal-host` |
 | `setup.admin.baseUrl` | `https://<mosip-api-internal-host>` |
 | `setup.keycloak.url` | `https://<mosip-iam-external-host>/auth` |
-| `regprc.db.url` | `jdbc:postgresql://<mosip-postgres-host>:5432/mosip_regprc` |
+| `regprc.db.url` | `jdbc:postgresql://<mosip-postgres-host>:<postgres port>/mosip_regprc` |
 | `s3-user-key` | from configmap `s3` in namespace `s3` |
 
 ## Uninstall

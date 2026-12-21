@@ -37,6 +37,13 @@ function installing_registration_ui() {
      exit 1;
   fi
 
+  read -p "Please enter the postgres port (default: 5432) : " POSTGRES_PORT
+  POSTGRES_PORT=${POSTGRES_PORT:-5432}
+  if ! [[ "$POSTGRES_PORT" =~ ^[0-9]+$ ]] || [ "$POSTGRES_PORT" -lt 1 ] || [ "$POSTGRES_PORT" -gt 65535 ]; then
+     echo "ERROR: Postgres port $POSTGRES_PORT is not a valid port; EXITING;";
+     exit 1;
+  fi
+
   API_INTERNAL_HOST=$( global_value mosip-api-internal-host )
   IAM_HOST=$( global_value mosip-iam-external-host )
   POSTGRES_HOST=$( global_value mosip-postgres-host )
@@ -92,7 +99,7 @@ function installing_registration_ui() {
   --set-string "uitestrig.configmaps.registration-ui.mosip\.hostname=$API_INTERNAL_HOST" \
   --set-string "uitestrig.configmaps.registration-ui.setup\.admin\.baseUrl=https://$API_INTERNAL_HOST" \
   --set-string "uitestrig.configmaps.registration-ui.setup\.keycloak\.url=https://$IAM_HOST/auth" \
-  --set-string "uitestrig.configmaps.registration-ui.regprc\.db\.url=jdbc:postgresql://$POSTGRES_HOST:5432/mosip_regprc" \
+  --set-string "uitestrig.configmaps.registration-ui.regprc\.db\.url=jdbc:postgresql://$POSTGRES_HOST:$POSTGRES_PORT/mosip_regprc" \
   --set-string uitestrig.configmaps.registration-ui.s3-user-key="$S3_USER_KEY"
 
   echo Installed $RELEASE
