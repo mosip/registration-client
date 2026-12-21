@@ -1,0 +1,79 @@
+## Registration Client UI automation (registration-client: registration/registration-test),
+## installed with the uitestrig chart as its own release (registration-ui) in namespace uitestrig.
+## install.sh sets the environment's hosts; see README.md.
+
+## All objects of this release are named registration-ui, so it can sit next to the uitestrig
+## release in the same namespace.
+fullnameOverride: registration-ui
+
+extraEnvVarsCM:
+  - global
+  - keycloak-host
+extraEnvVarsSecret:
+  - keycloak-client-secrets
+  - s3
+  - postgres-postgresql
+
+modules:
+  - name: regclient
+    enabled: true
+    image:
+      registry: docker.io
+      repository: mosipqa/registration-test
+      tag: develop
+      pullPolicy: Always
+    ## The image starts its own entrypoint (no kubectl in it): no command; args selects the
+    ## mode: all (default), setup, initial or test.
+    command: []
+    args: ["all"]
+    ## Machine name the run registers and logs in with: at most 32 characters (client audit
+    ## columns), and fixed so every run reuses one machine.
+    hostname: registration-ui
+    ## JDK_JAVA_OPTIONS stays empty; the entrypoint passes JAVA_OPTS to the client.
+    javaOpts: ""
+    resources:
+      requests:
+        cpu: 1000m
+        memory: 3500Mi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+    extraEnvVars:
+      - name: HEADLESS
+        value: "true"
+      - name: JAVA_OPTS
+        value: "-Xms512m -Xmx2048m"
+      ## Mock MDS device-provider partner ID, at most 36 characters.
+      - name: setup.mds.partnerId
+        value: "regclient_device_registration_ui"
+      ## Other suite settings: REG_CFG_<config.properties key>, e.g.
+      ## - name: REG_CFG_scenariosToRun
+      ##   value: "1,2"
+    extraEnvVarsCM:
+      - registration-ui
+    ## setup.admin.password, created by install.sh.
+    optionalEnvVarsSecret:
+      - registration-ui-secrets
+
+crontime: "0 3 * * *"    ## run cronjob every day at 3 AM (time hr: 0-23 )
+
+uitestrig:
+  ## Only this release's configmap; s3, db, uitestrig and scripts belong to the uitestrig release.
+  configmaps:
+    s3: null
+    db: null
+    uitestrig: null
+    scripts: null
+    registration-ui:
+      ## Keys with a dot are written into the suite's config.properties by its entrypoint.
+      mosip.hostname: 'api-internal.sandbox.xyz.net'
+      setup.admin.baseUrl: 'https://api-internal.sandbox.xyz.net'
+      setup.keycloak.url: 'https://iam.sandbox.xyz.net/auth'
+      regprc.db.url: 'jdbc:postgresql://postgres.sandbox.xyz.net:5432/mosip_regprc'
+      regprc.db.user: 'postgres'
+      s3-host: 'http://minio.minio:9000'
+      s3-user-key: 'admin'
+      s3-region: ''
+      push-reports-to-s3: 'yes'
+      s3-account: 'uitestrig'
+  volumes: null
