@@ -172,6 +172,11 @@
 
 	<dependencyManagement>
 		<dependencies>
+			<dependency>
+				<groupId>com.fasterxml.jackson.module</groupId>
+				<artifactId>jackson-module-afterburner</artifactId>
+				<version>${jackson.version}</version>
+			</dependency>
 			<!-- Lombok -->
 			<dependency>
 				<groupId>org.projectlombok</groupId>
@@ -626,4 +631,3 @@
 		</profile>
 	</profiles>
 </project>
-
