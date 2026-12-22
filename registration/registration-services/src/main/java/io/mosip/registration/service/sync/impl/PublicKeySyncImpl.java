@@ -88,17 +88,36 @@ public class PublicKeySyncImpl extends BaseService implements PublicKeySync {
 	}
 
 	@Override
-	public void saveSignPublicKey(String syncedCertificate) {
+	public synchronized void saveSignPublicKey(String syncedCertificate, boolean isResponseVerified) {
+		if (syncedCertificate == null || syncedCertificate.isBlank()) {
+			throw new IllegalArgumentException("Signing certificate must not be null or blank");
+		}
+
 		KeyPairGenerateResponseDto certificateDto = getKeyFromLocalDB(); //get sign public key from DB
 
-		//compare downloaded and saved one, if different then save it
-		if(certificateDto != null &&
-				Arrays.equals(cryptomanagerUtils.getCertificateThumbprint(keymanagerUtil.convertToCertificate(syncedCertificate)),
+		if (certificateDto == null) {
+			LOGGER.warn("Trust-on-first-use (TOFU): no existing signing certificate found in local store; persisting initial signing certificate");
+			uploadSignCertificate(syncedCertificate);
+			return;
+		}
+
+		//compare downloaded and saved one, if different then save it only when verified
+		if (Arrays.equals(cryptomanagerUtils.getCertificateThumbprint(keymanagerUtil.convertToCertificate(syncedCertificate)),
 				cryptomanagerUtils.getCertificateThumbprint(keymanagerUtil.convertToCertificate(certificateDto.getCertificate())))) {
 			LOGGER.debug("Downloaded key and existing Sign public key are same");
 			return;
 		}
 
+		if (!isResponseVerified) {
+			LOGGER.warn("Refusing to overwrite existing trusted signing certificate with unverified certificate");
+			throw new SecurityException("Cannot overwrite existing trusted signing certificate without prior signature verification");
+		}
+
+		LOGGER.info("Replacing existing signing certificate after signature verification succeeded");
+		uploadSignCertificate(syncedCertificate);
+	}
+
+	private void uploadSignCertificate(String syncedCertificate) {
 		UploadCertificateRequestDto uploadCertRequestDto = new UploadCertificateRequestDto();
 		uploadCertRequestDto.setApplicationId(RegistrationConstants.RESPONSE_SIGNATURE_PUBLIC_KEY_APP_ID);
 		uploadCertRequestDto.setCertificateData(syncedCertificate);

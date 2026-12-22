@@ -30,9 +30,21 @@ public interface PublicKeySync {
 	public ResponseDTO getPublicKey(String triggerPoint) throws RegBaseCheckedException;
 
 	/**
-	 *
-	 * @param syncedCertificate
+	 * @deprecated Use {@link #saveSignPublicKey(String, boolean)} so verification status is explicit.
+	 * @param syncedCertificate PEM-encoded certificate
 	 */
-	public void saveSignPublicKey(String syncedCertificate);
+	@Deprecated
+	default void saveSignPublicKey(String syncedCertificate) {
+		saveSignPublicKey(syncedCertificate, false);
+	}
+
+	/**
+	 * Saves the downloaded signing certificate into the local store.
+	 *
+	 * @param syncedCertificate  PEM-encoded certificate
+	 * @param isResponseVerified true if the response carrying this certificate has already
+	 *                           passed signature verification under the currently stored trusted certificate
+	 */
+	void saveSignPublicKey(String syncedCertificate, boolean isResponseVerified);
 	
 }

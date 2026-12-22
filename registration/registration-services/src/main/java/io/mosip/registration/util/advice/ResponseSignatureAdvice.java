@@ -130,27 +130,50 @@ public class ResponseSignatureAdvice {
 			if (null != responseBodyMap && responseBodyMap.size() > 0
 					&& null != responseBodyMap.get(RegistrationConstants.RESPONSE)) {
 
-				if (responseBodyMap.get(RegistrationConstants.RESPONSE) instanceof LinkedHashMap) {
-					LinkedHashMap<String, Object> resp = (LinkedHashMap<String, Object>) responseBodyMap
-							.get(RegistrationConstants.RESPONSE);
-					checkAndUploadCertificate(resp, joinPoint);
+				responseHeader = (HttpHeaders) restClientResponse.get(RegistrationConstants.REST_RESPONSE_HEADERS);
+				List<String> responseSignature = (responseHeader != null && responseHeader.containsKey(RegistrationConstants.RESPONSE_SIGNATURE))
+						? responseHeader.get(RegistrationConstants.RESPONSE_SIGNATURE) : null;
+
+				if (responseSignature == null || responseSignature.isEmpty()) {
+					LOGGER.warn("Response signature is missing for {}; rejecting response without updating certificate", requestDto.getUri());
+					restClientResponse.put(RegistrationConstants.REST_RESPONSE_BODY, new LinkedHashMap<>());
+					restClientResponse.put(RegistrationConstants.REST_RESPONSE_HEADERS, new LinkedHashMap<>());
+					return restClientResponse;
 				}
 
-				responseHeader = (HttpHeaders) restClientResponse.get(RegistrationConstants.REST_RESPONSE_HEADERS);
-
-				if (responseHeader != null && responseHeader.containsKey(RegistrationConstants.RESPONSE_SIGNATURE)) {
-					List<String> responseSignature = responseHeader.get(RegistrationConstants.RESPONSE_SIGNATURE);
-					if (responseSignature != null && !responseSignature.isEmpty() && isResponseSignatureValid(
-							responseSignature.get(0), responseBodyAsString)) {
+				KeyPairGenerateResponseDto storedCert = getStoredSignCertificate();
+				if (storedCert != null && storedCert.getCertificate() != null) {
+					if (isResponseSignatureValid(responseSignature.get(0), responseBodyAsString, storedCert)) {
 						LOGGER.info("Response signature is valid... {}", requestDto.getUri());
+						if (responseBodyMap.get(RegistrationConstants.RESPONSE) instanceof LinkedHashMap) {
+							LinkedHashMap<String, Object> resp = (LinkedHashMap<String, Object>) responseBodyMap
+									.get(RegistrationConstants.RESPONSE);
+							checkAndUploadCertificate(resp, joinPoint, true);
+						}
 						return restClientResponse;
 					} else {
-						LOGGER.info("Response signature is INVALID... {}", requestDto.getUri());
+						LOGGER.warn("Response signature is INVALID for {}; rejecting response without updating certificate", requestDto.getUri());
+						restClientResponse.put(RegistrationConstants.REST_RESPONSE_BODY, new LinkedHashMap<>());
+						restClientResponse.put(RegistrationConstants.REST_RESPONSE_HEADERS, new LinkedHashMap<>());
+					}
+				} else if (isGetCertificateRequest(joinPoint)
+						&& responseBodyMap.get(RegistrationConstants.RESPONSE) instanceof LinkedHashMap) {
+					LinkedHashMap<String, Object> resp = (LinkedHashMap<String, Object>) responseBodyMap
+							.get(RegistrationConstants.RESPONSE);
+					Object certObj = resp.get(RegistrationConstants.CERTIFICATE);
+					KeyPairGenerateResponseDto candidateCert = new KeyPairGenerateResponseDto();
+					candidateCert.setCertificate(certObj != null ? certObj.toString() : null);
+					if (isResponseSignatureValid(responseSignature.get(0), responseBodyAsString, candidateCert)) {
+						LOGGER.warn("No existing signing certificate found in local store; persisting initial TOFU certificate from {}", requestDto.getUri());
+						checkAndUploadCertificate(resp, joinPoint, false);
+						return restClientResponse;
+					} else {
+						LOGGER.warn("Initial TOFU response signature is INVALID for {}; rejecting response without persisting certificate", requestDto.getUri());
 						restClientResponse.put(RegistrationConstants.REST_RESPONSE_BODY, new LinkedHashMap<>());
 						restClientResponse.put(RegistrationConstants.REST_RESPONSE_HEADERS, new LinkedHashMap<>());
 					}
 				} else {
-					LOGGER.info("Response signature is INVALID... {}", requestDto.getUri());
+					LOGGER.warn("Response signature verification failed: no trusted signing certificate in local store for {}", requestDto.getUri());
 					restClientResponse.put(RegistrationConstants.REST_RESPONSE_BODY, new LinkedHashMap<>());
 					restClientResponse.put(RegistrationConstants.REST_RESPONSE_HEADERS, new LinkedHashMap<>());
 				}
@@ -194,10 +217,29 @@ public class ResponseSignatureAdvice {
 				RegistrationExceptionConstants.REG_FILE_SIGNATURE_ERROR.getErrorMessage());
 	}
 
+	private KeyPairGenerateResponseDto getStoredSignCertificate() {
+		try {
+			KeyPairGenerateResponseDto certificateDto = keymanagerService
+					.getCertificate(RegistrationConstants.RESPONSE_SIGNATURE_PUBLIC_KEY_APP_ID,
+							Optional.of(RegistrationConstants.RESPONSE_SIGNATURE_PUBLIC_KEY_REF_ID));
+			if (certificateDto != null && certificateDto.getCertificate() != null) {
+				return certificateDto;
+			}
+		} catch (Exception ex) {
+			LOGGER.debug("No existing signing certificate found in local store: {}", ex.getMessage());
+		}
+		return null;
+	}
+
 	private boolean isResponseSignatureValid(String signature, String actualData) {
-        KeyPairGenerateResponseDto certificateDto = keymanagerService
-				.getCertificate(RegistrationConstants.RESPONSE_SIGNATURE_PUBLIC_KEY_APP_ID,
-						Optional.of(RegistrationConstants.RESPONSE_SIGNATURE_PUBLIC_KEY_REF_ID));
+		return isResponseSignatureValid(signature, actualData, getStoredSignCertificate());
+	}
+
+	private boolean isResponseSignatureValid(String signature, String actualData, KeyPairGenerateResponseDto certificateDto) {
+		if (certificateDto == null || certificateDto.getCertificate() == null) {
+			LOGGER.warn("Response signature verification failed: no trusted signing certificate available in local store");
+			return false;
+		}
 
 		JWTSignatureVerifyRequestDto jwtSignatureVerifyRequestDto = new JWTSignatureVerifyRequestDto();
 		jwtSignatureVerifyRequestDto.setJwtSignatureData(signature);
@@ -205,7 +247,20 @@ public class ResponseSignatureAdvice {
 		jwtSignatureVerifyRequestDto.setCertificateData(certificateDto.getCertificate());
 
 		JWTSignatureVerifyResponseDto verifyResponseDto = signatureService.jwtVerify(jwtSignatureVerifyRequestDto);
-		return verifyResponseDto.isSignatureValid();
+		return verifyResponseDto != null && verifyResponseDto.isSignatureValid();
+	}
+
+	private boolean isGetCertificateRequest(JoinPoint joinPoint) {
+		if (joinPoint.getArgs() != null && joinPoint.getArgs().length > 0 && joinPoint.getArgs()[0] != null) {
+			RequestHTTPDTO requestDto = (RequestHTTPDTO) joinPoint.getArgs()[0];
+			UriComponents uriComponents = UriComponentsBuilder.fromUri(requestDto.getUri()).build();
+			return CERTIFICATE_API_PATH.equals(uriComponents.getPath())
+					&& uriComponents.getQueryParams().containsKey(RegistrationConstants.GET_CERT_APP_ID)
+					&& RegistrationConstants.KERNEL_APP_ID.equals(uriComponents.getQueryParams().getFirst(RegistrationConstants.GET_CERT_APP_ID))
+					&& uriComponents.getQueryParams().containsKey(RegistrationConstants.REF_ID)
+					&& signRefId.equals(uriComponents.getQueryParams().getFirst(RegistrationConstants.REF_ID));
+		}
+		return false;
 	}
 
 	/**
@@ -213,21 +268,11 @@ public class ResponseSignatureAdvice {
 	 * if yes, it saves the certificate in keystore
 	 * @param resp
 	 * @param joinPoint
+	 * @param isResponseVerified whether the response signature was already verified against an existing trusted certificate
 	 */
-	private void checkAndUploadCertificate(LinkedHashMap<String, Object> resp, JoinPoint joinPoint) {
-		if(joinPoint.getArgs() != null && joinPoint.getArgs() instanceof Object[] && joinPoint.getArgs()[0] != null) {
-			RequestHTTPDTO requestDto = (RequestHTTPDTO) joinPoint.getArgs()[0];
-
-			UriComponents uriComponents = UriComponentsBuilder.fromUri(requestDto.getUri()).build();
-			if(!(CERTIFICATE_API_PATH.equals(uriComponents.getPath()) &&
-					uriComponents.getQueryParams().containsKey(RegistrationConstants.GET_CERT_APP_ID) &&
-					RegistrationConstants.KERNEL_APP_ID.equals(uriComponents.getQueryParams().getFirst(RegistrationConstants.GET_CERT_APP_ID)) &&
-					uriComponents.getQueryParams().containsKey(RegistrationConstants.REF_ID) &&
-					signRefId.equals(uriComponents.getQueryParams().getFirst(RegistrationConstants.REF_ID)))) {
-				return;
-			}
-
-			publicKeySync.saveSignPublicKey(resp.get(RegistrationConstants.CERTIFICATE).toString());
+	private void checkAndUploadCertificate(LinkedHashMap<String, Object> resp, JoinPoint joinPoint, boolean isResponseVerified) {
+		if (isGetCertificateRequest(joinPoint) && resp.get(RegistrationConstants.CERTIFICATE) != null) {
+			publicKeySync.saveSignPublicKey(resp.get(RegistrationConstants.CERTIFICATE).toString(), isResponseVerified);
 		}
 	}
 
