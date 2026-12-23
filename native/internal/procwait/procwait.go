@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Package procwait lets migration.exe wait for the _launcher.jar JVM that
-// started it to exit before the JRE swap.
+// Package procwait lets migration.exe and rollback.exe wait for the
+// _launcher.jar JVM that started them to exit before they touch jre/.
 //
 // The launcher starts migration.exe and then exits, but until that JVM process
 // has fully terminated Windows keeps jre/bin/*.dll and lib/_launcher.jar mapped,
 // so renaming jre/ fails with "Access is denied". The launcher therefore passes
-// its own PID as "--wait-pid <pid>" and migration.exe blocks on it first.
+// its own PID as "--wait-pid <pid>" and the exe blocks on it first.
 package procwait
 
 import "strconv"

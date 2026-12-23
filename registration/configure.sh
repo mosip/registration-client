@@ -248,10 +248,21 @@ else
   echo "WARN: osslsigncode not found -- migration.exe/rollback.exe NOT Authenticode-signed (install osslsigncode on the build image)"
 fi
 
+# Java-Version : the runtime this build ships, taken from the bundled JRE (never hard-coded) and written
+# as a main attribute of BOTH manifests below, so it is covered by their signatures and travels with every
+# backup of MANIFEST.MF. Pre-1.3.0 manifests lack it (Java 11 by convention). Fail the build if it cannot
+# be read: a manifest without it would make the rollback/repair decisions fall back to guessing.
+java_version=$(tr -d '\r' < "${target_dir}/jre/release" | sed -n 's/^JAVA_VERSION="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | head -n 1)
+if [ -z "${java_version}" ]; then
+  echo "ERROR: could not read JAVA_VERSION from ${target_dir}/jre/release"
+  exit 1
+fi
+echo "Bundled JRE version: ${java_version}"
+
 # lib/MANIFEST.MF : per-file integrity hashes of everything under lib/ (bundled inside lib.zip)
 # ManifestSigner reads the keystore password from the keystore_secret_env env var (not argv) so the
 # secret never appears in process listings.
-java -cp "${java_cp}" io.mosip.registration.update.ManifestCreator "${client_version_env}" "${target_dir}/lib" "${target_dir}/lib"
+java -cp "${java_cp}" io.mosip.registration.update.ManifestCreator --java-version "${java_version}" "${client_version_env}" "${target_dir}/lib" "${target_dir}/lib"
 java -cp "${java_cp}" io.mosip.registration.update.ManifestSigner "${keystore}" "${signing_alias}" "${target_dir}/lib/MANIFEST.MF" "${target_dir}/lib/MANIFEST.MF.sig"
 
 # jre21.zip : the JRE artifact referenced by the root manifest / downloaded by the launcher
@@ -276,7 +287,7 @@ cd "${target_dir}"
 # failure and can never succeed on retry. The lib/ copy is renamed 1201to121_run.bat, so the
 # launcher's lib/ -> .artifacts/ transition rescue does not cover it either; this download is the
 # only path that populates .artifacts/run.bat.
-java -cp "${java_cp}" io.mosip.registration.update.ManifestCreator --list "${client_version_env}" "${target_dir}" \
+java -cp "${java_cp}" io.mosip.registration.update.ManifestCreator --java-version "${java_version}" --list "${client_version_env}" "${target_dir}" \
   "${target_dir}/jre21.zip" \
   "${lib_dir}/_launcher.jar" \
   "${lib_dir}/migration.exe" \

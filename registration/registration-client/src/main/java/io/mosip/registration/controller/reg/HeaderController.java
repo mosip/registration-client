@@ -816,8 +816,6 @@ public class HeaderController extends BaseController {
 					LOGGER.info(LoggerConstants.LOG_REG_HEADER, APPLICATION_NAME, APPLICATION_ID,
 							"Software update task stood down: another upgrade is already running");
 				} else if (RegistrationConstants.ERROR.equalsIgnoreCase(taskService.getValue())) {
-					// generateAlert(RegistrationConstants.ERROR,
-					// RegistrationUIConstants.getMessageLanguageSpecific("UNABLE_TO_UPDATE);
 					softwareUpdate(pane, progressIndicator, RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.UNABLE_TO_UPDATE), true);
 				} else if (RegistrationConstants.ALERT_INFORMATION.equalsIgnoreCase(taskService.getValue())) {
 					// Update staged. Ask the operator when to restart rather than restarting for them.
@@ -862,8 +860,8 @@ public class HeaderController extends BaseController {
 			Alert forcedAlert = createAlert(AlertType.INFORMATION,
 					RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.UPDATE_COMPLETED),
 					RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.ALERT_NOTE_LABEL),
-					RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.RESTART_APPLICATION),
-					RegistrationConstants.UPDATE_NOW_LABEL, null);
+					RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.UPDATE_DOWNLOADED_FORCED),
+					RegistrationConstants.RESTART_NOW_LABEL, null);
 
 			forcedAlert.showAndWait();
 			LOGGER.info(LoggerConstants.LOG_REG_HEADER, APPLICATION_NAME, APPLICATION_ID,
@@ -875,8 +873,8 @@ public class HeaderController extends BaseController {
 		Alert restartAlert = createAlert(AlertType.CONFIRMATION,
 				RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.UPDATE_COMPLETED),
 				RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.ALERT_NOTE_LABEL),
-				RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.RESTART_APPLICATION),
-				RegistrationConstants.UPDATE_NOW_LABEL, RegistrationConstants.UPDATE_LATER_LABEL);
+				RegistrationUIConstants.getMessageLanguageSpecific(RegistrationUIConstants.UPDATE_DOWNLOADED),
+				RegistrationConstants.RESTART_NOW_LABEL, RegistrationConstants.RESTART_LATER_LABEL);
 
 		restartAlert.showAndWait();
 
