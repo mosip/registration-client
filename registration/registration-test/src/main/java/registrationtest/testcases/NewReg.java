@@ -230,7 +230,8 @@ public class NewReg {
             String supervisorUserpwd, Stage applicationPrimaryStage1, String jsonContent, String process,
             String ageGroup, String fileName, ApplicationContext applicationContext) {
         return newRegistration(robot, loginUserid, loginPwd, supervisorUserid, supervisorUserpwd,
-                applicationPrimaryStage1, jsonContent, process, ageGroup, fileName, applicationContext, false);
+                applicationPrimaryStage1, jsonContent, process, ageGroup, fileName, applicationContext,
+                "Y".equalsIgnoreCase(JsonUtil.getOptionalIdentityValue(jsonContent, "usePreRegistration")));
     }
 
     /**
