@@ -1,0 +1,28 @@
+{
+  "identity": {
+	  "BELOW_ARE_STATIC_KEYWORDS":"",
+    "process": "OperatorOnboard",
+	"username": "Invalid",
+	"password": "Invalid",
+		  "bioAttributes": [
+				 "leftEye",
+					"rightEye",
+					"rightIndex",
+					"rightLittle",
+					"rightRing",
+					"rightMiddle",
+					"leftIndex",
+					"leftLittle",
+					"leftRing",
+					"leftMiddle",
+					"leftThumb",
+					"rightThumb",
+					"face"
+				],
+"profile":"Default",
+"score1":"90",
+"score2":"90",
+"score3":"90",
+"score4":"90"
+    	}
+}

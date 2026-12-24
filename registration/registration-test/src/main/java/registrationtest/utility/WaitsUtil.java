@@ -297,6 +297,10 @@ public class WaitsUtil {
         return null;
     }
 
+    public boolean isAuthPasswordVisible() {
+        return findVisibleAuthPassword() != null;
+    }
+
     public Node waitForVisibleAuthPassword(long timeoutMs) {
         try {
             WaitForAsyncUtils.waitFor(timeoutMs, TimeUnit.MILLISECONDS,

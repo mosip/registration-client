@@ -1,15 +1,18 @@
 # Registration Client Automation
 
 ## Overview
-Registration-test automation covers flows [New, Update, Correction, Lost flows](https://docs.mosip.io/1.2.0/id-lifecycle-management)
+Registration-test automation covers flows [New, Update, Correction, Lost flows](https://docs.mosip.io/1.2.0/id-lifecycle-management).
+
+Scenarios are driven by **Cucumber feature files** under `src/main/resources/features/`. Identity field payloads (demographics, bio scores, documents) live in `src/main/resources/testdata/*.json` and are loaded by case name from the feature steps.
 
 ## Prerequisite
 1. Mock MDS on port `4501`. The automation starts it from the `io.mosip.mock.mds:mock-mds` dependency (`mvn package` stages it under `target/mockmds`). A separate `mosip-mock-services` checkout is not required. If something is already listening on 4501, that process is left as it is.
-2. Download the utility from target environment
-2. Testdata files to be set in advance based on schema id's. For default schema testdata is present inside resources folder `repository_eng`
+2. Download the utility from target environment.
+3. Keep `testdata/` JSON aligned with the target identity schema. Default English payloads are under `testdata/`.
 
 ## Build
-The project requires JDK 21.0.3 and mvn version 3.9.6<br>
+The project requires JDK 21.0.3 and mvn version 3.9.6
+
 1. First build jar `mvn clean install`
 
 2. Using jar
@@ -20,28 +23,49 @@ jre\bin\java -Dpath.config=/config.properties -Dfile.encoding=UTF-8 -Djdbc.drive
 ```
 -Dpath.config=\\src\\main\\resources\\config.properties  -Dfile.encoding=UTF-8 -Djdbc.drivers=org.apache.derby.jdbc.EmbeddedDriver --module-path "D:\openjfx-11.0.2_windows-x64_bin-sdk\javafx-sdk-11.0.2\lib" --add-modules=javafx.controls,javafx.fxml,javafx.base,javafx.web,javafx.swing,javafx.graphics --add-exports javafx.graphics/com.sun.javafx.sg.prism=ALL-UNNAMED --add-exports javafx.graphics/com.sun.javafx.application=ALL-UNNAMED
 ```
-3. Place jar in one folder along with `src/main/resources` files and folder and then run jar with above mentioned arguments
+4. Place jar in one folder along with `src/main/resources` files and folder and then run jar with above mentioned arguments
+
+## Cucumber scenarios
+Feature files declare **every step** from login → sync → start process → demographics/docs/bio → preview → operator auth → (reviewer if exception) → acknowledgement → supervisor EOD → packet upload → logout.
+
+**Do not hardcode credentials or env data in `.feature` files.** Steps load them from `config.properties`:
+
+| Feature step | Config keys |
+|---|---|
+| `operator login data from config` | `operatorId`, `operatorPwd` |
+| `supervisor login data from config` | `supervisorUserid`, `supervisorUserpwd` |
+| `reviewer login data from config` | `reviewerUserid`, `reviewerpwd` |
+| `registration control data from config` | `appLanguage` → preferredLang |
+| `UIN from config` | `test.uin` |
+
+Identity / documents / biometrics come from `testdata/<template>.json` via `identity data starts from template "..."`.
+
+| Feature | Coverage |
+|---|---|
+| `01-onboard.feature` | Operator / reviewer onboard |
+| `02-new-registration.feature` | New adult / minor / infant (+ exceptions) |
+| `03-lost-uin.feature` | Lost UIN flows |
+| `04-update-uin.feature` | Update UIN flows |
+| `05-bio-correction.feature` | Biometric correction |
+
+Filter what runs via `config.properties`:
+
+* `scenariosToRun=` — exact scenario names, comma-separated (e.g. `New Adult registration,Lost Adult registration`)
+* `cucumber.filter.tags=` — tag expression (e.g. `@smoke` or `@new and not @BioCorrection`)
+
+Or JVM overrides: `-DscenariosToRun=...` / `-Dcucumber.filter.tags=@smoke` / `-Dcucumber.filter.name=...`
 
 ## Configurations
-Update the following:
+Required keys (fail-fast at suite start): `operatorId`, `operatorPwd`, `supervisorUserid`, `supervisorUserpwd`, `reviewerUserid`, `reviewerpwd`, `mosip.hostname`, `datadir`, `appLanguage`, `langcode`.
 
-* operatorId:
-* operatorPwd:
-* supervisorUserid:
-* supervisorUserpwd:
-* reviewerUserid:
-* reviewerpwd:
-* appLanguage=français
-* langcode=eng@@fra@@ara
-* makeUniqueEntry:fullName
-* sync:Y or N
-* upload:Y or N
-* multilang:Y or N
-* datadir=/repository_eng/
-* manual:Y or N
+Also set:
+
+* `datadir=/testdata/`
+* `sync` / `upload` / `multilang` / `manual` / `headless` — `Y` or `N`
+* `setup.*` and client secrets for `run.bat` environment setup (leave secrets blank in git; use env / `REG_CFG_<key>`)
 
 ## Environment setup
-`run.bat` prepares the target environment, then runs the initial launch and the full suite:
+`run.bat` prepares the target environment, then runs the initial launch and the full Cucumber suite:
 1. Creates `operatorId`, `supervisorUserid` and `reviewerUserid` in Keycloak with their passwords and `setup.user.roles`
    (existing users are used as they are)
 2. Maps those users to `setup.zoneCode` and `setup.regCenterId` (existing mappings are kept)
@@ -80,12 +104,7 @@ public key / sign public key come from the TPM, or from `.mosipkeys/reg.pub` whe
 
 ## Execution result and logs
 1. Verify the failure in the logs file `\logs\AutomationLogs.log`
-1. Execution results present under report folder file `extentReport-datetimestamp.html`
-
-## Automated Test Cases
-
-See [AUTOMATED_TEST_CASES.md](AUTOMATED_TEST_CASES.md) for the full list of 45 automated test scenarios (MOSIP-43431).
+2. Execution results present under report folder file `extentReport-datetimestamp.html`
 
 ## License
 This project is licensed under the terms of [Mozilla Public License 2.0](../../LICENSE)
-

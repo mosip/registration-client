@@ -131,9 +131,9 @@ Full design: `design/registration/registration-upgrade.md`, which maps each acce
 
 ## End-to-End Automation Tests (`registration-test`)
 
-These are UI-level tests that drive a running Registration Client instance. They are not standard unit tests — they require a live client and a configured environment.
+These are UI-level TestFX tests that drive a running Registration Client instance via **Cucumber** feature files under `registration-test/src/main/resources/features/`. They are not standard unit tests — they require a live client and a configured environment.
 
-Configure `registration-test/src/main/resources/config.properties` with operator credentials and environment details, then run via the packaged JAR per the `README.txt` in that directory.
+Identity field payloads live in `registration-test/src/main/resources/testdata/*.json` and are selected by scenario steps. Configure `registration-test/src/main/resources/config.properties` with operator credentials and environment details (`scenariosToRun` / `cucumber.filter.tags` optional), then run via the packaged JAR / `run.bat` per the module `README.md`.
 
 ## Sonar Coverage Exclusions
 
