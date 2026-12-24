@@ -1,0 +1,197 @@
+## Global Docker image parameters
+## Please, note that this will override the image parameters, including dependencies, configured to use the global value
+## Current available global Docker image parameters: imageRegistry and imagePullSecrets
+##
+# global:
+#   imageRegistry: myRegistryName
+#   imagePullSecrets:
+#     - myRegistryKeySecretName
+
+## Add labels to all the deployed resources
+##
+commonLabels:
+  app.kubernetes.io/component: mosip
+
+## Add annotations to all the deployed resources
+##
+commonAnnotations: {}
+
+## Extra objects to deploy (value evaluated as a template)
+##
+extraDeploy: []
+
+## Registration Client UI automation image (registration/registration-test/Dockerfile).
+## Its ENTRYPOINT (entrypoint.sh) runs setup, initial launch and the suite.
+##
+image:
+  registry: docker.io
+  repository: mosipqa/registration-test
+  tag: develop
+  pullPolicy: Always
+  ## Optionally specify an array of imagePullSecrets.
+  ## Secrets must be manually created in the namespace.
+  ##
+  pullSecrets: []
+
+## Schedule of the CronJob (cron syntax). deploy/registration-test/install.sh sets the hour.
+##
+crontime: "0 3 * * *"  ## run cronjob every day at 3 AM (time hr: 0-23 )
+
+## Mode passed to entrypoint.sh: all (default) | setup | initial | test.
+## Empty keeps the image default (CMD ["all"]).
+## Example:
+## args: ['test']
+##
+args: []
+
+## Run the JavaFX client headless (Monocle). entrypoint.sh then forces headless=Y.
+##
+headless: true
+
+## JVM options for the Registration Client runs (entrypoint.sh default: -Xms512m -Xmx2048m).
+##
+javaOpts: "-Xms512m -Xmx2048m"
+
+## Machine name the run registers and logs in with (the pod hostname), at most 32
+## characters, lower case. Empty: the release name. Every run reuses this machine.
+##
+machineName: ""
+
+## Mock MDS device-provider partner ID (setup.mds.partnerId), at most 36 characters.
+## Empty: regclient_device_<namespace>. The suite's own default, "regclient_device_" + the
+## pod name, is too long for Job pods.
+##
+mdsPartnerId: ""
+
+## Stop a run that takes longer than this (seconds). Empty: no limit.
+##
+activeDeadlineSeconds: ""
+
+successfulJobsHistoryLimit: 1
+failedJobsHistoryLimit: 1
+
+## ref: http://kubernetes.io/docs/user-guide/compute-resources/
+## Headless JavaFX client, Mock MDS and the setup run (one JVM at a time).
+##
+resources:
+  limits:
+    cpu: 2000m
+    memory: 4Gi
+  requests:
+    cpu: 1000m
+    memory: 3500Mi
+
+## JAVA_HOME of the image (eclipse-temurin). Used to mount the truststore when enable_insecure is true.
+##
+javaHome: /opt/java/openjdk
+
+## The image runs as the mosip user (uid/gid 1001) and writes to /home/mosip and /home/packets.
+## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
+##
+podSecurityContext:
+  enabled: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  runAsNonRoot: true
+  fsGroup: 1001
+  seccompProfile:
+    type: RuntimeDefault
+
+## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
+##
+containerSecurityContext:
+  enabled: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+## Node labels for pod assignment. Evaluated as a template.
+## ref: https://kubernetes.io/docs/user-guide/node-selection/
+##
+nodeSelector: {}
+
+## Tolerations for pod assignment. Evaluated as a template.
+## ref: https://kubernetes.io/docs/concepts/configuration/taint-and-toleration/
+##
+tolerations: []
+
+## Affinity for pod assignment. Evaluated as a template.
+## ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/#affinity-and-anti-affinity
+##
+affinity: {}
+
+## Pod extra labels
+##
+podLabels: {}
+
+## Annotations for the pods
+##
+podAnnotations: {}
+
+## Additional environment variables to set
+## Example:
+## extraEnvVars:
+##   - name: REG_CFG_scenariosToRun
+##     value: "1,2"
+##
+extraEnvVars: []
+
+## ConfigMaps with extra environment variables.
+## global and keycloak-host are copied into the namespace by install.sh. The chart's own
+## ConfigMap (registrationtest.config) is added after these, so its keys win.
+##
+extraEnvVarsCM:
+  - global
+  - keycloak-host
+
+## Secrets with extra environment variables, copied into the namespace by install.sh.
+## keycloak-client-secrets: mosip_admin_client_secret, mosip_testrig_client_secret, mosip_pms_client_secret
+## s3: s3-user-secret
+## postgres-postgresql: postgres-password
+##
+extraEnvVarsSecret:
+  - keycloak-client-secrets
+  - s3
+  - postgres-postgresql
+
+## Secrets that are used when present (optional: true). install.sh creates
+## registration-test-secrets with setup.admin.password; it can also hold
+## operatorPwd, supervisorUserpwd and reviewerpwd.
+##
+optionalEnvVarsSecret:
+  - registration-test-secrets
+
+## Specifies whether a ServiceAccount should be created
+##
+serviceAccount:
+  create: true
+  ## The name of the ServiceAccount to use.
+  ## If not set and create is true, a name is generated using the fullname template
+  ##
+  name:
+
+## Suite settings, in the ConfigMap this chart creates (named after the release, so the
+## chart can share a namespace such as uitestrig with other test rigs). Keys become env vars
+## of the pod; entrypoint.sh writes keys that contain a dot (or are config.properties keys)
+## into config.properties. Environment-specific values are set by install.sh from the
+## cluster's global ConfigMap. Do not put secrets here.
+##
+registrationtest:
+  config:
+    s3-host: 'http://minio.minio:9000'
+    s3-user-key: 'admin'
+    s3-region: ''
+    mosip.hostname: 'api-internal.sandbox.xyz.net'
+    setup.admin.baseUrl: 'https://api-internal.sandbox.xyz.net'
+    setup.keycloak.url: 'https://iam.sandbox.xyz.net/auth'
+    regprc.db.url: 'jdbc:postgresql://postgres.sandbox.xyz.net:5432/mosip_regprc'
+    regprc.db.user: 'postgres'
+    ## Report upload: s3-account is the MinIO/S3 bucket.
+    push-reports-to-s3: 'yes'
+    s3-account: 'registration-test'
+
+## true for environments without a public domain and valid SSL certificate:
+## an init container adds the API and IAM hosts' certificates to the Java truststore.
+##
+enable_insecure: false

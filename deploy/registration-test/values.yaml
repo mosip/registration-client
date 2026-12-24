@@ -1,0 +1,16 @@
+## Overrides for the mosip/registration-test chart used by install.sh.
+## Environment hosts are set by install.sh from the cluster's global configmap.
+image:
+  registry: docker.io
+  repository: mosipqa/registration-test
+  tag: develop
+
+## Optional: run a subset of the suite, or change other config.properties keys.
+## Keys with a dot, and config.properties keys, are written into config.properties by entrypoint.sh.
+# registrationtest:
+#   configmaps:
+#     registration-test:
+#       scenariosToRun: '1,2'
+#       setup.regCenterId: '10011'
+#       setup.zoneCode: 'TZT'
+#       setup.propagationWaitMinutes: '15'
